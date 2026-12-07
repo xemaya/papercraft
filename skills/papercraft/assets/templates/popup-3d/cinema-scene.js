@@ -375,9 +375,9 @@ const [boatPts, boatPaint] = P2.drawnPiece((g, ink) => {
   g.fillStyle = ink('#8f4432');
   P2.draw2.poly(g, [[-1.1, 0], [1.1, 0], [1.45, 0.62], [-1.45, 0.62]]);
   g.fillStyle = ink('#f7ebd4');
-  P2.draw2.poly(g, [[-0.1, 0.68], [1.05, 0.72], [-0.1, 2.45]]);
+  P2.draw2.poly(g, [[-0.18, 0.54], [1.05, 0.72], [-0.18, 2.45]]);   // the sails overlap the hull and each other: one cut piece
   g.fillStyle = ink('#d98a3c');
-  P2.draw2.poly(g, [[-0.22, 0.72], [-1.0, 0.78], [-0.22, 2.05]]);
+  P2.draw2.poly(g, [[-0.1, 0.54], [-1.0, 0.78], [-0.1, 2.05]]);
 }, { w: 3.2, h: 2.6, name: 'boat' });
 const boats = [
   H.popup(boatPts, boatPaint, { x: 11.5, z: -13.5, yaw: -0.35, sway: 0.9, deckle: true }),
@@ -511,7 +511,7 @@ const cinema = createCinema(H, {
       id: 'shot5_night_crane_wide',
       duration: 2.5,
       preset: 'wide',
-      transition: { type: 'glide', duration: 0.9 },
+      transition: { type: 'glide', duration: 1.8 },   // 0.9 s moved the camera faster than checkContinuity allows
       from: { target: [0, 4.2, -7], azimDeg: -10, pitchDeg: 18, dist: 24, fov: 26 },
       to: { target: [0, 2.4, -3], azimDeg: 10, pitchDeg: 38, dist: 39, fov: 28 },
       focus: [0, 3.4, -6],

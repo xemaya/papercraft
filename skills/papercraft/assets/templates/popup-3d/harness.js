@@ -50,7 +50,9 @@ export const MOODS = {
  * fill the frame turned 90 degrees, for a phone page that may be rotated). Author the view for 16:9: another shape
  * keeps the lens on its short side (view.closer brings a tall frame closer: formats.md). H.frame { w, h, aspect, fovY,
  * wide, tall, lat, mag, printScale } describes it.
- * A world without a walking hero (a diorama, a scrolling page, a film): skip setHero(). autoOpen (false: nothing rises
+ * A world without a walking hero (a diorama, a scrolling page, a film): skip setHero(). standing (true: the whole set
+ * is up at frame one, with no rise and no sound: a narrative film's set, where a fold-up before every scene is in
+ * the way; popup(..., { startFlat: true }) keeps one piece flat for the story to raise). autoOpen (false: nothing rises
  * by itself and a click does not fold the world: you raise things with H.cue / H.fold / H.setOpen), roam (true: the
  * camera leaves the overview, so every row prints at full quality: any camera on a controller), crossTurn (how far a
  * full slotted cross turns its main plane from facing the overview camera: 24 deg for a fixed or following camera, the
@@ -88,7 +90,7 @@ export const MOODS = {
  */
 export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, ground = '#d9d2c2', view: view0 = {}, testView = { dist: 38, target: [3, 1.5, -6] },
   heroHeight = 3.6, light = {}, lens = {}, walk: walkOpts = { step: 0.75, radius: 0.6 }, moods = MOODS, play = false, focus = null, mood = null, stock = '#f7f0e2', walkArea = null, camBox = null,
-  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, flapVoicing = null, roam = false, crossTurn = 24 } = {}) {
+  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, standing = false, flapVoicing = null, roam = false, crossTurn = 24 } = {}) {
   const T0 = performance.now();
   // print costs by the scene line that asked for them: __papercraft.printStats() (and a console line when the build is
   // slow) says which pieces to print smaller (popup res), share (one print, many cards) or cut
@@ -422,7 +424,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
    * walking lens eases round it when it hides the hero (default: constructions yes; cards and crosses, the trees,
    * bushes and props, no). Returns the hinge handle.
    */
-  function popup(pts, paint, { x = 0, z = 0, yaw = null, cross = false, second = null, angle = 90, sway = 0, scale = 1, node = null, height = 0, edge = 0.08, self = false, parent = null, order = null, solid = 0, level = false, wx = x, wz = z, base = 0, effects = null, holes = null, res = 1, materials = null, sight = null, deckle = false, risograph = false, reliefScale = 1.15 } = {}) {
+  function popup(pts, paint, { x = 0, z = 0, yaw = null, cross = false, second = null, angle = 90, sway = 0, scale = 1, node = null, height = 0, edge = 0.08, self = false, parent = null, order = null, solid = 0, level = false, wx = x, wz = z, base = 0, effects = null, holes = null, res = 1, materials = null, sight = null, deckle = false, risograph = false, reliefScale = 1.15, startFlat = false } = {}) {
     const box = pts ? P2.bbox(pts) : { h: height };
     // pieces the lens blurs (the far rows, the big near cards) print flat and coarse: the build is ~2x faster and nothing
     // visible changes; a roaming camera (?walk, ?roam) prints everything fully
@@ -438,7 +440,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     // higher, it rises first and folds down last. rest: nothing stands plumb.
     const h = hinge(card, { at: new THREE.Vector3(x, parent ? 0.01 : 0.02 + (z - bounds.z0) * 0.0006, z), yaw, open: 0, size,
       ...(self ? { flat: 0, rest: 0 } : { rest: level ? 0 : (lean() - 0.5) * 0.07 }) });
-    h.order = order ?? (Z_NEAR - z) / 5 + lean() * 0.4; h.swayAmp = sway; h.size = size; h.x = x; h.z = z; h.jit = lean() * 0.035; h.id = hinges.length;
+    h.order = order ?? (Z_NEAR - z) / 5 + lean() * 0.4; h.swayAmp = sway; h.size = size; h.x = x; h.z = z; h.jit = lean() * 0.035; h.id = hinges.length; h.startFlat = startFlat;
     h.sight = sight ?? !!node;   // constructions the lens looks past (not cards and crosses: trees, bushes, props)
     hinges.push(h); (parent || scene).add(h.group);
     if (solid) walk.solid(wx, wz, solid * scale, { base });
@@ -492,7 +494,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     return h;
   }
 
-  const H = { THREE, P2, vellumMaterial, vellumShadowBox, flags, renderer, scene, camera, paper, view, target, walk, hinges, spots, bounds, frame, heroHeight, groundAt, stack, dome,
+  const H = { THREE, P2, makeCard, vellumMaterial, vellumShadowBox, flags, renderer, scene, camera, paper, view, target, walk, hinges, spots, bounds, frame, heroHeight, groundAt, stack, dome,
     printGround, popup, printed, vellumBox, cardOpts, inFrame, inReach, walkArea, sharpAt, lamp, glowing, hero: null, heroStride: null, stepHooks: [], onStep: (fn) => H.stepHooks.push(fn), restartHooks: [], onRestart: (fn) => H.restartHooks.push(fn), heroTurn: 'yaw',
     setHero: (h, { stride = null, turn = 'yaw', step = null, surface = null, steps = true } = {}) => { H.hero = h; H.heroStride = stride; H.heroTurn = turn; H.heroStep = step || heroHeight / 3; H.heroSurface = surface; H.heroSteps = steps; },
     cameraController: null, setCameraController: (fn) => { H.cameraController = fn; },
@@ -607,6 +609,18 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         fold(h, open, 0.1 + k * (open ? 0.09 : 0.045) + h.jit);   // fixed per-piece jitter: replays are identical
       }
     }
+    // standing: the set is already up at frame one (a film's set; nothing rises, nothing sounds). A piece made with
+    // popup(..., { startFlat: true }) stays flat until the story raises it (H.cue(t, () => H.fold(handle)))
+    const standNow = () => { up = true; for (const h of hinges) h.reset(h.startFlat ? 0 : 1); };
+    // the near plane follows the camera in: at the default (5) a wall or a foreground card 4 units from the lens is cut
+    // open, which only shows on a film's close shots. H.autoNear = false keeps it where you set it.
+    const NEAR0 = camera.near;
+    const fitNear = () => {
+      if (H.autoNear === false) return;
+      const d = Math.min(camera.position.distanceTo(target), camera.position.distanceTo(post.focus));
+      const want = Math.max(0.3, Math.min(NEAR0, d * 0.1));
+      if (Math.abs(camera.near - want) > 1e-3) { camera.near = want; camera.updateProjectionMatrix(); }
+    };
     H.fold = fold; H.setOpen = setOpen;
     // camera: looking down into the world (40-55 deg), long lens, gentle drift; drag to look around
     let drag = null;
@@ -833,6 +847,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       if (H.cameraController && !looking) {
         post.focus.copy(target);
         H.cameraController(time, dt, camCtx);
+        fitNear();
         camera.updateMatrixWorld();
       } else {
         view.yaw += (view.tyaw - view.yaw) * (1 - Math.exp(-dt * 6));
@@ -885,7 +900,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     }
     addEventListener('resize', resize);
     resize();
-    if (autoOpen) setOpen(true);
+    if (standing) standNow(); else if (autoOpen) setOpen(true);
     if (hero) {
       heroPos.set(hero.group.position.x, 0, hero.group.position.z); HERO0.copy(heroPos); heading = heading0 = hero.group.rotation.y;
       if (!subj && !flags.TEST && LENS.lat < 0.99) {   // a narrow frame and nothing to swing toward: say so if he is at its edge
@@ -897,6 +912,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     if (H.cameraController) {
       post.focus.copy(target);
       H.cameraController(0, 0, camCtx);
+      fitNear();
       camera.updateMatrixWorld();
     }
     let last = performance.now(), auto = true;
@@ -911,8 +927,8 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       moved = false; looking = false; view.dist = DIST0; assistOff();
       for (const fn of H.restartHooks) fn();             // seeded extras (paper-life) replay from t = 0 too
       target.copy(TARGET0); zoneLive = false; tVel.set(0, 0, 0); keys.clear(); focusAt = null; focusBlend = 1; if (shadowAt.distanceTo(TARGET0) > 0.01) { shadowAt.copy(TARGET0); fitShadow(lights, shadowAt); }
-      if (autoOpen) setOpen(true);
-      if (H.cameraController) { post.focus.copy(target); H.cameraController(0, 0, camCtx); camera.updateMatrixWorld(); }
+      if (standing) standNow(); else if (autoOpen) setOpen(true);
+      if (H.cameraController) { post.focus.copy(target); H.cameraController(0, 0, camCtx); fitNear(); camera.updateMatrixWorld(); }
     }
     /** Scripted walk through the same walk field the keys use (blockers, feet and the step limit apply); the camera
      *  follows. Returns { reached, of, stuck, y, on, heights }: reached < of means the route is blocked. */

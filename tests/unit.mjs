@@ -8,6 +8,7 @@ const PM = await import(new URL('paper-motion.js', LIB));
 const PS = await import(new URL('paper-sound.js', LIB));
 const PMU = await import(new URL('paper-music.js', LIB));
 const PC = await import(new URL('paper-cinema.js', LIB));
+const PF = await import(new URL('paper-film.js', LIB));
 
 let passed = 0;
 function test(name, fn) {
@@ -496,7 +497,7 @@ test('createCyclorama (accordion & curved) and createCinema attach cleanly to a 
   };
   controller(2.5, 1 / 60, ctx);
   assert.equal(cam.updated, true);
-  assert.ok(cam.near < 5, `ECU shot lowers near plane to avoid clipping foreground bokeh cards (got ${cam.near})`);
+  assert.equal(cam.near, 5, 'the near plane belongs to the harness (fitNear follows every camera controller in), not to the cinema');
   assert.equal(post.o.depthWeight, 1.0);
   assert.ok(post.o.depthScale >= 4.5);
   assert.equal(post.focus.z, 5);
@@ -763,5 +764,83 @@ await (async () => {
     assert.equal(vellumMeshes, 2, 'expected 1 standalone vellum sheet + 1 hybrid laminated vellum sheet');
   });
 })();
+
+console.log('\n=== 7. paper-film.js (the long form: one clock, acts on sheets, cards, cuts on the bar) ===');
+test('barGrid gives bar lines and filmPlan puts acts, sheets and frames on one clock', () => {
+  const g = PF.barGrid(96);
+  assert.equal(g.bar, 2.5);
+  assert.equal(g.at(4), 10);
+  assert.equal(g.snap(11.4), 12.5);
+  assert.ok(g.onGrid(7.5) && !g.onGrid(7.6));
+  // a sheet the film comes back to has two ranges; two acts in a row on one sheet are one range (no page change)
+  const plan = PF.filmPlan({ fps: 30, bpm: 96, duration: 40, acts: [
+    { id: 'study', sheet: 'study', at: 0 }, { id: 'road', sheet: 'plain', at: 10 }, { id: 'mill', sheet: 'plain', at: 20 }, { id: 'home', sheet: 'study', at: 30 },
+  ] });
+  assert.deepEqual(plan.issues, []);
+  assert.deepEqual(plan.sheets, ['study', 'plain']);
+  assert.deepEqual(plan.rangesOf('study'), [[0, 10], [30, 40]]);
+  assert.deepEqual(plan.rangesOf('plain'), [[10, 30]]);
+  assert.equal(plan.frames, 1200);
+  assert.equal(plan.A.mill, 20);
+  assert.equal(plan.A.end, 40);
+  assert.equal(plan.sheetAt(25), 'plain');
+  assert.deepEqual(plan.nextAfter(12), { sheet: 'study', at: 30 });
+  assert.equal(plan.nextAfter(35), null);
+  assert.equal(plan.acts[2].f0, 600);
+});
+
+test('filmPlan.shots lays bars on the clock and the plan reports what does not add up', () => {
+  const plan = PF.filmPlan({ fps: 30, bpm: 96, duration: 20, acts: [{ id: 'a', sheet: 's', at: 0 }, { id: 'b', sheet: 's', at: 10 }] });
+  const shots = plan.shots('b', [{ bars: 1, preset: 'wide' }, { bars: 3, preset: 'medium' }]);
+  assert.deepEqual(shots.map((s) => [s.id, s.start, s.end]), [['b.1', 10, 12.5], ['b.2', 12.5, 20]]);
+  assert.equal(shots[0].preset, 'wide');
+  assert.ok(!('bars' in shots[0]));
+  assert.deepEqual(plan.issues, []);
+  plan.shots('a', [{ bars: 3 }]);                                   // 7.5 s of shots in a 10 s act
+  assert.equal(plan.issues.length, 1);
+  assert.equal(plan.issues[0].kind, 'shots');
+  const off = PF.filmPlan({ fps: 30, bpm: 96, duration: 21, acts: [{ id: 'a', sheet: 's', at: 0 }, { id: 'b', sheet: 's', at: 9 }] });
+  assert.deepEqual(off.issues.map((i) => i.kind), ['grid', 'grid'], 'an act and an ending off the bar grid are both reported');
+  assert.throws(() => plan.shots('nope', []));
+});
+
+test('readingTime and checkCaptions catch cards that are too brief, overlap, or outlive their sheet', () => {
+  assert.equal(PF.readingTime('Go.'), 1.5);
+  assert.ok(Math.abs(PF.readingTime('那不是风车，桑丘，那是三十个巨人') - (0.5 + 14 / 6)) < 1e-9);
+  assert.ok(Math.abs(PF.readingTime('Every evening he came down the road') - (0.5 + 7 / 3.2)) < 1e-9);
+  const plan = PF.filmPlan({ fps: 30, duration: 20, acts: [{ id: 'a', sheet: 's1', at: 0 }, { id: 'b', sheet: 's2', at: 10 }] });
+  const ok = [{ t0: 1, t1: 4, text: 'Every evening he came down the road' }, { t0: 4.5, t1: 7, text: 'One for the baker.' }];
+  assert.deepEqual(PF.checkCaptions(ok, { plan }), []);
+  const kinds = (lines) => PF.checkCaptions(lines, { plan }).map((i) => i.kind);
+  assert.deepEqual(kinds([{ t0: 1, t1: 2, text: 'Every evening he came down the road' }]), ['fast']);
+  assert.deepEqual(kinds([ok[0], { t0: 3.8, t1: 7, text: 'One for the baker.' }]), ['overlap']);
+  assert.deepEqual(kinds([{ t0: 8, t1: 11, text: 'One for the baker.' }]), ['crossesSheet']);
+  assert.deepEqual(kinds([{ t0: 18, t1: 21, text: 'One for the baker.' }]), ['outside']);
+});
+
+test('gainTrack burns to white on the cut and matchCutDist frames two discs alike', () => {
+  const g = PF.gainTrack([{ kind: 'whiteOut', t: 10, dur: 2, to: 3 }, { kind: 'whiteIn', t: 10, dur: 2, from: 3 }, { kind: 'dip', t: 30, dur: 1, amount: 0.6 }]);
+  assert.equal(g(5), 1);
+  assert.ok(g(9.999) > 2.99 && Math.abs(g(10) - 3) < 1e-9, 'the same white on both sides of the cut');
+  assert.equal(g(12.5), 1);
+  let last = 1; for (let t = 8; t < 10; t += 0.05) { const v = g(t); assert.ok(v >= last - 1e-9); last = v; }
+  assert.ok(Math.abs(g(30) - 0.4) < 1e-9 && g(28.9) === 1 && g(31.1) === 1);
+  // the apparent size of a disc: radius / (dist * tan(fov / 2)) is the same for a lamp globe and a moon three times its size
+  const fov = 22, frac = 0.42, tan = Math.tan((fov * Math.PI) / 360);
+  for (const radius of [0.55, 1.7, 40]) assert.ok(Math.abs(radius / (PF.matchCutDist({ radius, frac, fov }) * tan) - frac) < 1e-12);
+});
+
+test('wrapLine breaks at punctuation and spaces, never inside a word, in at most three rows', () => {
+  const w = (s) => [...s].reduce((a, ch) => a + (/[㐀-鿿]/.test(ch) ? 2 : 1), 0);
+  assert.deepEqual(PF.wrapLine('short', w, 20), ['short']);
+  const en = PF.wrapLine('Every evening, when the light went amber, he came down the road.', w, 36);
+  assert.equal(en.length, 2);
+  assert.equal(en.join(' '), 'Every evening, when the light went amber, he came down the road.');
+  for (const row of en) assert.ok(w(row) <= 44, `row "${row}" stays near the measure`);
+  const zh = PF.wrapLine('那不是风车，桑丘，那是三十个不知天高地厚的巨人', w, 26);
+  assert.equal(zh.length, 2);
+  assert.ok(/[，。]$/.test(zh[0]), `a CJK line breaks after punctuation ("${zh[0]}")`);
+  assert.ok(PF.wrapLine('a '.repeat(200), w, 20).length <= 3);
+});
 
 console.log(`\nALL ${passed} UNIT TESTS PASSED!`);

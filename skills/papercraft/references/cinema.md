@@ -18,7 +18,9 @@ Plumbing: `assets/lib/paper-cinema.js` (worked film demo: `assets/templates/popu
    `~25 deg` pitch, `cot(pitch)` blows up (`uKD -> 0`, killing depth blur) while screen-Y tilt-shift blurs the head
    and feet of a vertical figure standing right at the focus plane. `SHOT_PRESETS` and `resolveShotPreset` smoothly
    transition low-angle shots to pure 3D optical focal planes (`depthWeight -> 1.0`, explicit `depthScale: 2.9..4.8`)
-   and dynamically lower `camera.near` so close foreground bokeh cards (`dist < 5`) never clip.
+   The near plane is the harness's job: after EVERY camera controller (a cinema, or your own) it fits `camera.near`
+   to the distance of the target and of the focus (`fitNear`; `H.autoNear = false` keeps yours), so close foreground
+   bokeh cards never clip in any film, with or without `createCinema`.
 3. **Log-depth (diopter) Rack Focus (`opticalFocusLerp`).** Linear world-space focus lerps rush past foreground props
    in the first few frames. `paper-cinema.js` pulls focus logarithmically (`d = dA * (dB / dA)^p`) along the sight ray,
    with optional C2-continuous 1st-AC micro-overshoot (`overshoot: 0.035`), decoupling composition (`target`) from the
@@ -99,4 +101,11 @@ const sight = cinema.checkSightlines({ samplesPerShot: 5 });
 ```
 
 - **Declarative `move` kinds:** `'orbit'` (`deltaDeg`), `'push'` / `'dolly'` (`by` or `factor`), `'truck'` (`right`, `up`), `'crane'` / `'boom'` (`deltaPitchDeg`, `deltaDist`, `deltaY`), `'dollyZoom'` (`fovFrom`, `fovTo`, `anchorDist`), or `from` / `to` endpoint dicts.
+- **What the checks see.** `checkContinuity` samples targets that are points or functions of time; a target that is a
+  scene object is read where it stands when the check runs, so give a moving subject as `(t) => [x, y, z]`. A glide
+  shorter than about 1.5 s between two distant poses fails it (the bundled demo uses 1.8 s). `checkSightlines` ignores
+  the shot's own subjects (its target, every stop of a focus track, both ends of a pull), so racking between two
+  props no longer reports them as blocking each other.
+- **A film of several sets, with words:** `film.md`. `plan.shots(act, [{ bars, ...shot }])` puts each act's shots on
+  the film's clock (cuts on bar lines) for `createCinema({ duration: plan.duration, shots })`.
 - **Intentional foreground bokeh props:** set `handle.group.userData.allowOcclusion = true` on dirty-frame / OTS foreground cards so `cinema.checkSightlines()` ignores them while catching accidental tree/roof blockers.

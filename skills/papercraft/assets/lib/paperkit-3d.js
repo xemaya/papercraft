@@ -180,6 +180,28 @@ export function setPrintScale(k = 1) { PRINT_SCALE = Math.max(0.25, Number(k) ||
 export function printScale() { return PRINT_SCALE; }
 
 /**
+ * mendNormals(geometry): give the vertices of zero-area triangles a real normal. An outline with many points (a long
+ * scalloped strip, a deckled edge, a traced drawing) triangulates into a few slivers of no area; their computed normal
+ * is (0, 0, 0), the shader normalises that into a NaN pixel wherever a sliver happens to cover a sample, and the lens
+ * blurs every NaN pixel into a bright dot with a black centre (a few per frame, moving with the card). Extruded cards
+ * face +-z, so those vertices take the normal of the lid they lie on. makeCard and the other extrusions call it; call
+ * it on any geometry you build from an outline yourself. Returns how many vertices it mended.
+ */
+export function mendNormals(geo) {
+  const n = geo && geo.attributes && geo.attributes.normal, p = n && geo.attributes.position;
+  if (!n || !p || typeof n.getX !== 'function') return 0;
+  let mid = null, mended = 0;
+  for (let i = 0; i < n.count; i++) {
+    const x = n.getX(i), y = n.getY(i), z = n.getZ(i);
+    if (x * x + y * y + z * z > 0.25 && x === x) continue;   // a unit normal (and not NaN)
+    if (mid === null) { if (!geo.boundingBox) geo.computeBoundingBox(); mid = (geo.boundingBox.min.z + geo.boundingBox.max.z) / 2; }
+    n.setXYZ(i, 0, 0, p.getZ(i) >= mid ? 1 : -1); mended++;
+  }
+  if (mended) n.needsUpdate = true;
+  return mended;
+}
+
+/**
  * Build a card from a closed outline (paperkit-2d shape, y up, fold line on y = 0) and a paint function.
  * The card stands in the XY plane facing +Z. Options:
  *  thickness  ~1.5-3 % of your hero's height (card stock); thinner reads as CG planes, thicker as foam board
@@ -213,6 +235,7 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
   if (holes && holes.length) shapeTHREE.holes = holes.map((h) => new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
   const geo = new THREE.ExtrudeGeometry(shapeTHREE, { depth: thickness, bevelEnabled: false, curveSegments: 1 });
   geo.translate(0, 0, -thickness / 2);
+  mendNormals(geo);   // slivers of a many-point outline: no (0, 0, 0) normals, no NaN pixels under the lens
   const splitLids = () => { // ExtrudeGeometry: back lid first, then front lid; sides last
     const lids = geo.groups.find((g) => g.materialIndex === 0), sides = geo.groups.find((g) => g.materialIndex === 1);
     geo.clearGroups();
@@ -245,9 +268,15 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
     }
   };
   const bleed = edgeColor === 'auto' ? '#d9c8a8' : edgeColor;
+  // the Risograph pass screens the INK: it runs after the user's paint and before the contact shade and the cut edge,
+  // so the plate shift never colours the rim (a red / cyan fringe along the cut reads as a lens fault, not as print)
   const front = printCard(pts, {
-    pxPerUnit, scale: PRINT_SCALE, sheet: paper.sheet, seed, bleed, effects, holes, risograph, reliefStrength,
-    paint: (P) => { if (paint) paint(P); else P.fill('#efe6d2'); finish(P); },
+    pxPerUnit, scale: PRINT_SCALE, sheet: paper.sheet, seed, bleed, effects, holes, reliefStrength,
+    paint: (P) => {
+      if (paint) paint(P); else P.fill('#efe6d2');
+      if (risograph && effects > 0) P.risograph(typeof risograph === 'object' ? risograph : {});
+      finish(P);
+    },
   });
   const avg = front.mean;
   const k = 1 + (r() * 2 - 1) * tone; // per-sheet tone: "the same colour" from slightly different sheets
@@ -997,6 +1026,7 @@ export function extrudedLayerStack(shape2d, { scale = 1, layers = [{ depth: 0.12
     const depth = L.depth ?? 0.12, ls = L.scale ?? 1, col = L.color ?? '#efe6d2';
     const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel * 0.85, bevelSegments: 2, curveSegments });
     geo.translate(0, 0, -depth / 2);
+    mendNormals(geo);
     // normalise face UVs to 0..1 across shape bounds so paper textures map evenly without seam tiling
     const uv = geo.attributes.uv, pos = geo.attributes.position, nrm = geo.attributes.normal;
     for (let i = 0; i < uv.count; i++) {
@@ -1080,6 +1110,7 @@ export function vellumShadowBox({
     const vThick = Math.max(0.018, thickness * 0.42);
     const geo = new THREE.ExtrudeGeometry(sh, { depth: vThick, bevelEnabled: false, curveSegments: 1 });
     geo.translate(0, 0, -vThick * 0.5);
+    mendNormals(geo);
     const tex = new THREE.CanvasTexture(vp.canvas);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso;
     tex.repeat.set(1 / vp.box.w, 1 / vp.box.h);
@@ -1343,13 +1374,16 @@ float ign( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056
 // white-noise hash (no diagonal structure: interleaved gradient noise needs TAA to vanish, without it the blur shows
 // a fine diagonal hatch that the references do not have)
 float hash12( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
+// one NaN / Inf pixel in the scene (a degenerate normal, a divide by zero in a custom material) would be spread by the
+// blur into a disc: read the scene through this, so a bad pixel stays one dark pixel
+vec3 sane( vec3 c ) { return vec3( ( isnan( c.r ) || isinf( c.r ) ) ? 0.0 : c.r, ( isnan( c.g ) || isinf( c.g ) ) ? 0.0 : c.g, ( isnan( c.b ) || isinf( c.b ) ) ? 0.0 : c.b ); }
 `;
 
 const DOF_FRAG = COMMON + /* glsl */`
 uniform float uBoost;
 void main() {
   vec2 texel = 1.0 / uRes;
-  vec3 base = textureLod( tColor, vUv, 0.0 ).rgb;
+  vec3 base = sane( textureLod( tColor, vUv, 0.0 ).rgb );
   float c = coc( vUv );
   if ( c < 0.6 ) { gl_FragColor = vec4( base, 1.0 ); return; }
   float phi = hash12( gl_FragCoord.xy ) * 6.2831853;
@@ -1361,7 +1395,7 @@ void main() {
     vec2 uv = vUv + o * texel;
     float d = length( o );
     float w = smoothstep( d - 1.0, d + 1.0, coc( uv ) ) * pow( tr, 0.6667 ); // ... re-weighted to the area; tap must reach us
-    vec3 s = min( textureLod( tColor, uv, 0.0 ).rgb, vec3( 24.0 ) );
+    vec3 s = min( sane( textureLod( tColor, uv, 0.0 ).rgb ), vec3( 24.0 ) );
     w *= 1.0 + uBoost * min( dot( s, vec3( 0.2126, 0.7152, 0.0722 ) ), 6.0 );
     acc += s * w; wsum += w;
   }

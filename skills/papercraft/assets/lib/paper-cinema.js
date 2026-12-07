@@ -169,12 +169,13 @@ export function resolveWorldPoint(ref, time = 0, defaultY = 2.2) {
     return [+ref[0] || 0, defaultY, +ref[1] || 0];
   }
   if (typeof ref === 'object') {
-    if ('target' in ref && ref.target != null) {
+    // a scene object or a hinge handle first: a light, a rig or a handle may carry a `target` of its own
+    const obj = ref.group && ref.group.position ? ref.group : (ref.isObject3D || ref.position ? ref : null);
+    if (!obj && 'target' in ref && ref.target != null) {
       const base = resolveWorldPoint(ref.target, time, ref.yOffset ?? defaultY);
       const off = ref.offset || [0, 0, 0];
-      return [base[0] + (off[0] || 0), base[1] + (off[1] || 0) + (ref.yOffset != null && !Array.isArray(ref.target) ? 0 : 0), base[2] + (off[2] || 0)];
+      return [base[0] + (off[0] || 0), base[1] + (off[1] || 0), base[2] + (off[2] || 0)];
     }
-    const obj = ref.group && ref.group.position ? ref.group : (ref.isObject3D || ref.position ? ref : null);
     if (obj) {
       if (typeof obj.updateWorldMatrix === 'function') obj.updateWorldMatrix(true, false);
       const e = obj.matrixWorld?.elements;
@@ -389,6 +390,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
     // Resolve shot focus point & active lens parameters (decoupled from look-at `tgt` when `focus` is specified)
     let lens = { ...spec.lens };
     let focusPt = tgt;
+    let focusRefs = [raw.target ?? raw.subject ?? null];   // what the lens is on (the sightline audit never calls these blockers)
 
     const isFocusTrack = Array.isArray(raw.focus) && raw.focus.length > 0 && typeof raw.focus[0] === 'object' && raw.focus[0] !== null && !Array.isArray(raw.focus[0]);
     if (isFocusTrack) {
@@ -396,6 +398,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
       const stops = raw.focus;
       const firstRef = stops[0].target ?? stops[0].to ?? raw.target ?? tgt;
       focusPt = resolveWorldPoint(firstRef, t, spec.aimY);
+      focusRefs = [firstRef];
       if (stops[0].lens || stops[0].focusBand != null || stops[0].maxBlur != null || stops[0].depthScale != null) {
         lens = lerpLens(lens, stops[0].lens || stops[0], 1);
       }
@@ -410,10 +413,13 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
         const nextLens = (st.lens || st.focusBand != null || st.maxBlur != null || st.depthScale != null)
           ? { ...lens, ...(st.lens || {}), ...(st.focusBand != null ? { focusBand: st.focusBand } : {}), ...(st.maxBlur != null ? { maxBlur: st.maxBlur } : {}), ...(st.depthScale != null ? { depthScale: st.depthScale } : {}) }
           : lens;
+        const nextRef = st.to ?? st.target ?? firstRef;
         if (localT >= stAt + dur) {
           focusPt = nextPt;
           lens = nextLens;
+          focusRefs = [nextRef];
         } else {
+          focusRefs = [...focusRefs, st.from ?? null, nextRef];
           const fu = (localT - stAt) / dur;
           focusPt = opticalFocusLerp(pos, prevPt, nextPt, fu, {
             ease: st.ease || 'smoother',
@@ -426,6 +432,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
       }
     } else if (raw.focus != null) {
       focusPt = resolveWorldPoint(raw.focus, t, spec.aimY);
+      focusRefs = [raw.focus];
     }
 
     return {
@@ -435,6 +442,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
       pos,
       target: tgt,
       focus: focusPt,
+      focusRefs,
       azim,
       yaw: azim,
       azimDeg,
@@ -453,6 +461,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
     const focus = opticalFocusLerp(pos, A.focus, B.focus, e, { mode: 'optical' });
     const azim = lerpAngleRad(A.azim, B.azim, e);
     return {
+      focusRefs: [...(A.focusRefs || []), ...(B.focusRefs || [])],
       shotIndex: e < 0.5 ? A.shotIndex : B.shotIndex,
       shotId: e < 0.5 ? A.shotId : B.shotId,
       preset: e < 0.5 ? A.preset : B.preset,
@@ -513,6 +522,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
       }
     }
 
+    state.time = t;
     state.focusDist = Math.hypot(
       state.focus[0] - state.pos[0],
       state.focus[1] - state.pos[1],
@@ -577,10 +587,12 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
       candidates.push(o);
     });
     const blocked = [];
+    // the pieces the lens is on at that moment (every stop of a focus track, both ends of a pull): a ray to a point
+    // inside a tower always meets the tower's own wall first, which is not a blocker
+    const ownOf = (st) => (st.focusRefs || []).map((r) => (typeof r === 'function' ? r(st.time ?? 0) : r))
+      .map((r) => (r && typeof r === 'object' && !Array.isArray(r) ? (r.group || (r.target && r.target.group) || r.target || r) : null))
+      .filter((o) => o && typeof o === 'object' && !Array.isArray(o));
     for (const sh of shots) {
-      const focusHandle = sh.raw.focus && typeof sh.raw.focus === 'object' && !Array.isArray(sh.raw.focus)
-        ? (sh.raw.focus.group || sh.raw.focus)
-        : (sh.raw.target?.group || null);
       for (let k = 0; k < samplesPerShot; k++) {
         const u = samplesPerShot === 1 ? 0.5 : (k + 0.5) / samplesPerShot;
         const t = sh.start + sh.duration * u;
@@ -593,9 +605,9 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
         rc.set(ro, rd);
         rc.near = 0.2;
         rc.far = Math.max(0.25, dist - margin);
+        const own = ownOf(st);
         const hits = rc.intersectObjects(candidates, false).filter((hit) => {
-          if (!focusHandle) return true;
-          for (let q = hit.object; q; q = q.parent) if (q === focusHandle) return false;
+          for (let q = hit.object; q; q = q.parent) if (own.includes(q)) return false;
           return true;
         });
         if (hits.length > 0) {
@@ -630,11 +642,9 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
       const st = evaluate(time);
       const closer = ctx.view?.closer ?? 1.33;
       const fovY = lensFovForAspect(st.fov, ctx.frame?.aspect || REF_ASPECT, closer);
-      // Lower near plane dynamically on tight close-ups / OTS shots so foreground bokeh cards never clip at near = 5
-      const wantNear = st.dist < 30 ? clamp(st.dist * 0.14, 0.6, 5) : 5;
-      if (Math.abs(ctx.camera.fov - fovY) > 1e-4 || Math.abs(ctx.camera.near - wantNear) > 1e-3) {
+      // the near plane is the harness's (it follows any camera controller in on close shots: harness.js fitNear)
+      if (Math.abs(ctx.camera.fov - fovY) > 1e-4) {
         ctx.camera.fov = fovY;
-        ctx.camera.near = wantNear;
         ctx.camera.updateProjectionMatrix();
       }
 

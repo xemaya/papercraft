@@ -52,7 +52,9 @@ skills/papercraft/
 |-- SKILL.md                 the material model, direction from references, the paper spec, routing, workflow, checks
 |-- references/              loaded on demand: gallery, structures (the structure types), look, palettes,
 |                            mechanisms, motion, worlds, procedural art, formats (sizes, safe areas, export),
-|                            image-gen (optional references), sound, paper UI, three.js, 2D web, engines, process
+|                            image-gen (optional references), sound, paper UI, three.js, 2D web, engines, process,
+|                            cinema (shots, cyclorama, rack focus), micro-craft (deckle, emboss, Risograph, vellum),
+|                            film (a narrated film of minutes: plan, sheets, cards, transitions, render, checks)
 |-- assets/
 |   |-- lib/                 the plumbing, import as is:
 |   |                        paperkit-2d.js (paper sheets, cut outlines, ngon/roundedRect/cloud, outline validation,
@@ -65,13 +67,18 @@ skills/papercraft/
 |   |                        paper-sound.js (procedural paper foley, warm/crisp/soft presets, collector, WAV export)
 |   |                        paper-music.js (procedural felt-piano, wooden-hall reverb, harp & bells, live + offline)
 |   |                        paper-life.js (weather, flyers, smoke, bursts, cloud shadows, terrain-aware creatures)
+|   |                        paper-cinema.js (shot presets, multi-shot sequencing, moves, rack focus, cyclorama,
+|   |                        continuity and sightline checks)
+|   |                        paper-film.js (the long form: one clock for acts on several sets, shots in bars, paper
+|   |                        caption cards, flats, white-outs, match cuts, jointed puppet parts, window.__film)
 |   |-- examples/            worked examples to read, not parts to assemble: countryside.js (one world's pieces and
 |   |                        prints), built-ground.js (a bridge, stairs on stringers, a ramp, a masonry terrace, a
 |   |                        cottage)
 |   |-- templates/           popup-3d (three.js: a fixed harness; the hero is optional, and a film scripts its
 |   |                        rises, camera, light over time and score) and popup-2d (Canvas 2D: a walking hero's world), each with
 |   |                        an example scene to replace; popup-3d/structures.html: the hinged structure types in
-|   |                        plain placeholders
+|   |                        plain placeholders; popup-3d/cinema.html: a five-shot clip; popup-3d/film.html: a
+|   |                        narrated 30 s film on two sets (the wiring of a five-minute one)
 |   |-- gallery/             five worlds from the source game (forest, desert, snow, spring, autumn): the quality
 |   |                        bar, each paired with its prompt in references/gallery.md; gallery/range/: sixteen
 |   |                        generated direction frames of other subjects and kinds of work in the same craft
@@ -79,7 +86,10 @@ skills/papercraft/
 `-- scripts/                 capture.py (headless frames and colour-checked MP4s at any format size, timeline=,
                              time= stills of a film, --audio mix, --loop, --verify-frames, walks, build report),
                              extract_cutouts.py (chroma-key
-                             cutout splitter and despill), measure.py (look metrics), ab_sheet.py, paper_textures.py
+                             cutout splitter and despill), measure.py (look metrics), ab_sheet.py, paper_textures.py,
+                             film_server.mjs (serves a project and receives the frames, stills and stems its pages
+                             render: any browser, nothing to install), film_encode.py (frames + stems -> MP4, then
+                             checks frames, length, levels, still or black stretches, and tiles every cut)
 tests/                       node tests/unit.mjs (the kit's engine-free parts); python tests/cutouts.py (the
                              cutout splitter on drawn sheets with known answers); python tests/browser.py (the
                              templates in a real browser: page errors, look gates, hero clipping, video frames

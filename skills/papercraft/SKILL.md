@@ -2,14 +2,14 @@
 name: papercraft
 description: >-
   Builds games, interactive scenes, web pages, animations and videos (any format: 16:9, a vertical 9:16 Reel, square,
-  4K) in a handcrafted pop-up book papercraft style, for any subject (a Mars base, a reef city, a village): printed
+  4K; from a ten-second clip to a narrated short film of several minutes on several sets) in a handcrafted pop-up book papercraft style, for any subject (a Mars base, a reef city, a village): printed
   cardstock pieces with thin cut edges that fold up on hinges from a printed ground, soft layered shadows coloured by
   the world, a tilt-shift macro lens, calm hinge motion and soft paper sounds, built in the browser with three.js or
   Canvas/SVG/CSS and no image generation needed. Use when something should look, move or sound like paper or card
   (pop-up, papercraft, paper diorama, cut-out, made of paper, handmade, storybook). Not for real folding instructions,
   printable craft patterns, or paper as in documents.
 license: MIT
-compatibility: Templates and kit run in any modern browser (three.js r187 via CDN). Scripts need Python 3 with numpy and Pillow; capture.py also needs Playwright with Chrome, and ffmpeg for video. Image generation is optional, used only when the user asks.
+compatibility: Templates and kit run in any modern browser (three.js r187 via CDN). Scripts need Python 3 with numpy and Pillow; capture.py also needs Playwright with Chrome, and ffmpeg for video; the long-film path (film_server.mjs + film_encode.py) needs only Node, Python 3 and ffmpeg, and renders in any browser. Image generation is optional, used only when the user asks.
 metadata:
   author: xikhar
   version: "0.7.0"
@@ -231,6 +231,13 @@ Read only what the task needs, when it needs it (all files in `references/`). Th
   clip:timeline=10,60 --size reel --audio --verify-frames 4` renders it on the fixed clock, mixes the paper sounds
   with the score and checks the MP4. The 2D path films only a walking hero's world, with no scripted camera and no
   `--audio`.
+- **A narrated film of one to five minutes** (longer than about 40 s, more than one set, or with words: narration,
+  dialogue, titles): read `film.md` FIRST, then the film reading above. Write the storyboard table, then the plan
+  (`filmPlan`: one clock, acts on sheets, shots in bars of the score), sets that stand at frame one
+  (`createHarness({ standing: true })`), puppets of jointed parts, words on paper cards, transitions (paper flats,
+  white, match cuts), and render through `scripts/film_server.mjs` (any browser, no Playwright) into
+  `scripts/film_encode.py` (the MP4 plus its checks and the before | after sheet of every cut). The worked example
+  is `assets/templates/popup-3d/film.html` + `film-scene.js`: two sets, 30 s, the whole wiring.
 - **2D scene, illustration, side-scroller:** start from `assets/templates/popup-2d/` (`harness-2d.js` as is + your
   own `scene.js`; it needs a hero); the same reading with `web-2d.md` sections 2-3 instead of `three-js.md`.
 - **Web page or app UI, HUD, menus** (cards, buttons, navigation, modals, forms): `paper-ui.md`, `web-2d.md` sections
@@ -246,6 +253,7 @@ Then, as questions come up:
 | Which structure type builds a thing (trees, rocks, buildings, logos, cutouts, water, domes, vellum lightboxes...) | `structures.md`; `micro-craft.md` | `structures.html` sampler; `crossCard`, `fanCard`, `boxFold`, `prismFold`, `extrudedLayerStack`, `vellumMaterial`, `vellumShadowBox`, `H.vellumBox`, `imageCard`, `H.stack`, `H.dome`, `water` |
 | Your constructions in detail: crosses, box folds, platforms, layered flats, bridges, piers, stairs | `mechanisms.md` (14: built ground) | `hinge`, `crossCard`, `layeredCard`, `boxFold`, `platform`, `WalkField` |
 | Timing, springs, puppets, the camera; films and scripted cameras | `motion.md` (11: film wiring); `cinema.md` | `FlapSpring`, `windSway`, `FixedClock`, `glideSchedule`, `polarCameraPos`, `checkContinuity`; `SHOT_PRESETS`, `createCinema`, `createCyclorama`; `H.cue`, `H.fold`, `H.setCameraController` |
+| A film with several sets, words, transitions; rendering and checking a long film | `film.md` | `filmPlan`, `createFilm`, `createCaptions`, `jointPart`, `gainTrack`, `matchCutDist`, `readingTime`; `standing` / `startFlat`; `window.__film`; `film_server.mjs`, `film_encode.py` |
 | Endless worlds, a camera that follows the hero, composition | `worlds.md` | `walkArea` / `camBox`, `H.inReach`, `H.printed`, the fill in the example `scene.js` |
 | Seeing the range; turning a prompt and references into a world | `gallery.md`, section 2 | `assets/gallery/*.jpg` |
 | Another frame: 9:16, square, 4:5, 4K, ultrawide, a phone page; platform sizes, safe areas, video export | `formats.md` | `?size=` `?aspect=` `?safe=`; `capture.py --size`, `timeline=`, `video=`, `route=`, `--audio` |

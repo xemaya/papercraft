@@ -495,6 +495,10 @@ harness has none of this: it films a walking hero's world only (`web-2d.md` sect
   only after `H.start()`: call them from a cue or a step hook, never while building (`restart()` lays every hinge
   flat, so a rise set once at build time is gone in the capture). A piece you drive yourself (`h.set(1, delay)`)
   is silent unless you also call `H.recordFlap({ size, up, pan, distance, key })`.
+- **Or no rise at all.** `createHarness({ standing: true })` starts (and restarts) with every piece up: the set of a
+  story stands when the scene opens, and a rise is kept for the piece whose rise means something
+  (`H.popup(..., { startFlat: true })`, then `H.fold(handle, true)` on its cue). A film of several sets, with words
+  and transitions, is `film.md`.
 - **The camera on a controller.** `H.setCameraController((time, dt, ctx) => ...)` replaces the harness camera on
   every step; `ctx = { camera, target, post, lights, fitShadow, view, frame, shadowAt, setFocus }`. Place the camera,
   move `ctx.target` (the lens focuses there unless you call `ctx.setFocus(x, y, z)`) and refit the shadow map as it

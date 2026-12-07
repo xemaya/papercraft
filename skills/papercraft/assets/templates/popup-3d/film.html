@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>papercraft - a narrated film on several sheets (three.js template)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2622; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "../../" } }</script>
+</head>
+<body>
+<!-- The long form (references/film.md): one clock, acts on several sheets (sets), cards for the words, cuts on the bar
+     lines of the score. film-scene.js is the WORKED EXAMPLE ("The Lamplighter", 30 s, two sheets): write your own.
+     ?sheet=road|home  which set this page is        ?at=SECONDS  play from that film time
+     ?capture          no live play (window.__film drives the clock)      ?size=1920x1080
+     ?render[=clear]   with scripts/film_server.mjs: render every frame and stem of the film, sheet after sheet -->
+<script type="module" src="./film-scene.js"></script>
+</body>
+</html>
