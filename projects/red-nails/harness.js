@@ -1,0 +1,1 @@
+../../skills/papercraft/assets/templates/popup-3d/harness.js
