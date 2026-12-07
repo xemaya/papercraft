@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>papercraft - cinema &amp; micro-craft showcase (deckle, emboss/deboss, risograph &amp; vellum)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2d4654; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .hud { position: fixed; left: 18px; bottom: 14px; font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+         color: #fff6e4; background: rgba(20, 24, 38, 0.58); padding: 6px 10px; border-radius: 8px;
+         pointer-events: none; letter-spacing: .02em; backdrop-filter: blur(4px); }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "../../" } }</script>
+</head>
+<body>
+<div class="hud" id="hint">papercraft cinema + micro-craft · 5 shots · rack focus · deckle · emboss/deboss · risograph · vellum shadow-box (?cyc=curved)</div>
+<script type="module" src="./cinema-scene.js"></script>
+</body>
+</html>

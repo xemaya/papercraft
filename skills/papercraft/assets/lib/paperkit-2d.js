@@ -164,6 +164,65 @@ export function normalMap(sheet, strength = 2) {
   return c;
 }
 
+/**
+ * Pure typed-array baker turning a card relief heightfield (emboss > 0, flat = 0, deboss < 0) into a tangent-space
+ * RGBA normal map, optionally whiteout-blended with a tileable paper-fibre sheet (calendered slightly inside pressed
+ * grooves/dies just like real blind-pressed cotton rag). Accepts Float32Array(w*h) in [-1..1] or RGBA Uint8*Array
+ * where R=128 (#808080) is neutral 0, 255 is +1 raised emboss, and 0 is -1 sunken deboss.
+ */
+export function heightToNormalRGBA(heightField, w, h, { strength = 3.2, sheetRGBA = null, sheetW = 0, sheetH = 0, fibreStrength = 1.35, scale = 1, calender = 0.38 } = {}) {
+  const N = w * h;
+  let H;
+  if (heightField instanceof Float32Array || heightField instanceof Float64Array) {
+    H = heightField;
+  } else {
+    H = new Float32Array(N);
+    const step = heightField.length >= N * 4 ? 4 : 1;
+    for (let i = 0, p = 0; i < N; i++, p += step) H[i] = (heightField[p] - 128) / 127.5;
+  }
+  let SL = null;
+  if (sheetRGBA && sheetW > 0 && sheetH > 0) {
+    SL = new Float32Array(sheetW * sheetH);
+    for (let i = 0, p = 0; i < SL.length; i++, p += 4) {
+      SL[i] = (sheetRGBA[p] * 0.299 + sheetRGBA[p + 1] * 0.587 + sheetRGBA[p + 2] * 0.114) / 255;
+    }
+  }
+  const out = new Uint8ClampedArray(N * 4);
+  const clampX = (x) => (x < 0 ? 0 : x >= w ? w - 1 : x);
+  const clampY = (y) => (y < 0 ? 0 : y >= h ? h - 1 : y);
+  const atH = (x, y) => H[clampY(y) * w + clampX(x)];
+  const invScale = 1 / Math.max(0.25, scale);
+  const atS = SL ? (x, y) => {
+    const sx = ((Math.floor(x * invScale) % sheetW) + sheetW) % sheetW;
+    const sy = ((Math.floor(y * invScale) % sheetH) + sheetH) % sheetH;
+    return SL[sy * sheetW + sx];
+  } : null;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dxR = ((atH(x + 1, y - 1) + 2 * atH(x + 1, y) + atH(x + 1, y + 1)) - (atH(x - 1, y - 1) + 2 * atH(x - 1, y) + atH(x - 1, y + 1))) * 0.5;
+      const dyR = ((atH(x - 1, y + 1) + 2 * atH(x, y + 1) + atH(x + 1, y + 1)) - (atH(x - 1, y - 1) + 2 * atH(x, y - 1) + atH(x + 1, y - 1))) * 0.5;
+      let gx = dxR * strength, gy = dyR * strength;
+      if (atS) {
+        const damp = 1 - calender * Math.min(1, Math.abs(H[y * w + x]));
+        const kf = fibreStrength * damp;
+        const dxF = (atS(x + 1, y - 1) + 2 * atS(x + 1, y) + atS(x + 1, y + 1)) - (atS(x - 1, y - 1) + 2 * atS(x - 1, y) + atS(x - 1, y + 1));
+        const dyF = (atS(x - 1, y + 1) + 2 * atS(x, y + 1) + atS(x + 1, y + 1)) - (atS(x - 1, y - 1) + 2 * atS(x, y - 1) + atS(x + 1, y - 1));
+        gx += dxF * kf;
+        gy += dyF * kf;
+      }
+      let nx = -gx, ny = gy, nz = 1;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const p = (y * w + x) * 4;
+      out[p] = Math.round((nx * 0.5 + 0.5) * 255);
+      out[p + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      out[p + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      out[p + 3] = 255;
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // cut outlines (closed polygons, y up). Every shape is something you could cut from one sheet with scissors.
 // ---------------------------------------------------------------------------------------------------------------
@@ -177,6 +236,8 @@ export function bbox(pts) {
 export const shape = {
   /** Trace any union of drawn primitives into a cut outline: shape.fromDrawing(g => { ... }, { w, h }). */
   fromDrawing: (...a) => fromDrawing(...a),
+  /** Handmade deckled / water-torn fibrous outline preserving hinge fold lines: shape.deckle(pts, seedOrRng, opts). */
+  deckle: (...a) => deckleOutline(...a),
   /** Rectangle standing on y = 0. */
   rect(w, h) { return [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]; },
   /** Low scalloped mound on a FLAT base (bushes, rocks, hedges, snow drifts, coral heads): stands on its fold line,
@@ -367,6 +428,62 @@ export function roughen(pts, r, { amp = null, step = null, period = 24, tear = 0
   return out;
 }
 
+/**
+ * Handmade deckle / water-torn fibrous cut outline: two-octave cellulose tear perturbation (coarse deckle wave + fine
+ * fibre tooth + occasional pulled cotton tufts) that strictly preserves hinge fold score lines (y = y0 or custom
+ * `skip(x0, y0, x1, y1)`) and tapers smoothly inside corner angle bisectors so sharp/concave polygons never self-intersect.
+ */
+export function deckleOutline(pts, rOrSeed = 1, { amp = null, fine = null, step = null, period = 16, tufts = 0.35, keepBase = true, skip = null } = {}) {
+  if (!Array.isArray(pts) || pts.length < 3) return pts;
+  const r = typeof rOrSeed === 'function' ? rOrSeed : rng(Number(rOrSeed) || 1);
+  const bb = bbox(pts), m = Math.max(1e-6, Math.min(bb.w, bb.h));
+  if (amp === null) amp = 0.014 * m;
+  if (fine === null) fine = 0.0045 * m;
+  if (step === null) step = Math.max(0.014 * m, Math.max(bb.w, bb.h) / 900);
+  const onBase = (y) => keepBase && Math.abs(y - bb.y0) < 1e-5 * (1 + m);
+  const n = pts.length, nLo = edgeNoise(r, 89), nHi = edgeNoise(r, 131);
+  const cornerSin = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n], cur = pts[i], next = pts[(i + 1) % n];
+    const ux = prev[0] - cur[0], uy = prev[1] - cur[1], ul = Math.hypot(ux, uy) || 1;
+    const vx = next[0] - cur[0], vy = next[1] - cur[1], vl = Math.hypot(vx, vy) || 1;
+    const cosTheta = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (ul * vl)));
+    cornerSin[i] = Math.max(0.12, Math.sqrt(Math.max(0, (1 - cosTheta) * 0.5)));
+  }
+  const out = [];
+  let s = r() * 47;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % n];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if (len < 1e-7) continue;
+    const isFold = (onBase(y0) && onBase(y1)) || (skip ? !!skip(x0, y0, x1, y1) : false);
+    if (isFold || len <= step * 1.35) {
+      out.push([x0, y0]);
+      s += len;
+      continue;
+    }
+    const k = Math.max(2, Math.ceil(len / step)), seg = len / k;
+    const nx = (y1 - y0) / len, ny = -(x1 - x0) / len;
+    const c0 = cornerSin[i], c1 = cornerSin[(i + 1) % n];
+    const taperDist = Math.max(step * 1.8, (amp + fine) * 2.8);
+    out.push([x0, y0]);
+    s += seg;
+    for (let j = 1; j < k; j++) {
+      const t = j / k, d0 = t * len, d1 = (1 - t) * len;
+      const u = Math.min(1, Math.min(d0, d1) / taperDist);
+      const env = u * u * (3 - 2 * u);
+      const coarse = nLo((s / (step * period)) * 4.2);
+      const fibrous = nHi((s / step) * 0.92);
+      const tuft = tufts > 0 && r() < 0.18 ? tufts * fine * (0.35 + r() * 0.9) * (coarse >= 0 ? 1 : -0.5) : 0;
+      const maxSafe = Math.min(amp + fine * 2.2, seg * 0.62, d0 * c0 * 0.48, d1 * c1 * 0.48);
+      const d = Math.max(-maxSafe, Math.min(maxSafe, (amp * coarse + fine * fibrous + tuft) * env));
+      out.push([x0 + (x1 - x0) * t + nx * d, y0 + (y1 - y0) * t + ny * d]);
+      s += seg;
+    }
+  }
+  return out;
+}
+
 export function tracePath(g, pts) {
   g.beginPath();
   g.moveTo(pts[0][0], pts[0][1]);
@@ -525,11 +642,91 @@ function applyTooth(g, W, H, a) {
   g.putImageData(img, 0, 0);
 }
 
+/**
+ * Pure typed-array Risograph / silkscreen ink processor: simulates 2-plate slight misregistration, angled organic
+ * halftone dot screening (52-deg screen angle separation to prevent digital moire), soy-ink pulp micro-voids, and
+ * stencil edge ink-squash while leaving unprinted paper stock untouched.
+ */
+export function applyRisographRGBA(data, w, h, { dotPx = 3.2, angleDeg = 18, misregPx = [1.5, -1.0], strength = 0.58, grain = 0.14, edgeSquash = 0.18, paperColor = '#f3ead9', seed = 23 } = {}) {
+  const src = new Uint8ClampedArray(data);
+  const [pr0, pg0, pb0] = toRGB(paperColor);
+  const pr = Math.max(16, pr0), pg = Math.max(16, pg0), pb = Math.max(16, pb0);
+  const per = Math.max(1.8, dotPx);
+  const aA = (angleDeg * Math.PI) / 180, aB = ((angleDeg + 52) * Math.PI) / 180;
+  const cA = Math.cos(aA) / per, sA = Math.sin(aA) / per;
+  const cB = Math.cos(aB) / per, sB = Math.sin(aB) / per;
+  const dxC = Math.round(-(misregPx[0] || 0)), dyC = Math.round(-(misregPx[1] || 0));
+  const dxW = Math.round((misregPx[0] || 0) * 0.65), dyW = Math.round((misregPx[1] || 0) * 0.65);
+  const TAU = Math.PI * 2;
+  const hash2 = (x, y) => {
+    let q = (Math.imul(x + 37, 374761393) + Math.imul(y + 91, 668265263) + Math.imul(seed | 0, 1442695041)) | 0;
+    q = Math.imul(q ^ (q >>> 13), 1274126177);
+    return ((q ^ (q >>> 16)) >>> 0) / 4294967296;
+  };
+  const sampleChan = (x, y, ox, oy, ch, fallback) => {
+    const sx = x + ox, sy = y + oy;
+    if (sx < 0 || sx >= w || sy < 0 || sy >= h) return fallback;
+    const sp = (sy * w + sx) * 4;
+    return src[sp + 3] > 16 ? src[sp + ch] : fallback;
+  };
+  const screenInk = (ink, scr, nz) => {
+    if (ink <= 0.02) return ink;
+    const thr = (1 - scr) * 0.8 + 0.08 + (nz - 0.5) * 0.14;
+    const soft = 0.22;
+    const dot = Math.max(0, Math.min(1, (ink - thr + soft * 0.5) / soft));
+    const solidHold = Math.pow(Math.max(0, ink * 2 - 1), 3) * 0.52;
+    const k = strength * (1 - solidHold);
+    let out = ink + k * (dot - ink);
+    if (grain > 0 && ink > 0.12 && nz > 0.72) out *= 1 - grain * ((nz - 0.72) / 0.28) * 1.45;
+    return Math.max(0, Math.min(1, out));
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      if (src[p + 3] < 8) continue;
+      const r0 = src[p], g0 = src[p + 1], b0 = src[p + 2];
+      const rC = sampleChan(x, y, dxC, dyC, 0, r0);
+      const gW = sampleChan(x, y, dxW, dyW, 1, g0);
+      const bW = sampleChan(x, y, dxW, dyW, 2, b0);
+      const baseR = Math.max(pr, r0, rC), baseG = Math.max(pg, g0, gW), baseB = Math.max(pb, b0, bW);
+      let inkC = Math.max(0, Math.min(1, 1 - rC / baseR));
+      let inkM = Math.max(0, Math.min(1, 1 - gW / baseG));
+      let inkY = Math.max(0, Math.min(1, 1 - bW / baseB));
+      if (edgeSquash > 0) {
+        const tot = (inkC + inkM + inkY) / 3;
+        if (tot > 0.04) {
+          const xL = x > 1 ? x - 2 : 0, xR = x + 2 < w ? x + 2 : w - 1;
+          const yU = y > 1 ? y - 2 : 0, yD = y + 2 < h ? y + 2 : h - 1;
+          const avgLum = (src[(y * w + xL) * 4] + src[(y * w + xR) * 4] + src[(yU * w + x) * 4] + src[(yD * w + x) * 4] +
+            src[(y * w + xL) * 4 + 1] + src[(y * w + xR) * 4 + 1] + src[(yU * w + x) * 4 + 1] + src[(yD * w + x) * 4 + 1]) / (8 * 255);
+          const curLum = (r0 + g0) / (2 * 255);
+          const rimBoost = Math.max(0, avgLum - curLum) * edgeSquash * 1.4;
+          inkC = Math.min(1, inkC + rimBoost * (0.4 + inkC));
+          inkM = Math.min(1, inkM + rimBoost * (0.4 + inkM));
+          inkY = Math.min(1, inkY + rimBoost * (0.4 + inkY));
+        }
+      }
+      const uA = x * cA - y * sA, vA = x * sA + y * cA;
+      const uB = x * cB - y * sB, vB = x * sB + y * cB;
+      const scrA = 0.5 + 0.25 * (Math.cos(uA * TAU) + Math.cos(vA * TAU));
+      const scrB = 0.5 + 0.25 * (Math.cos(uB * TAU) + Math.cos(vB * TAU));
+      const nzA = hash2(x, y), nzB = hash2(x + 113, y + 59);
+      const cOut = screenInk(inkC, scrA, nzA);
+      const mOut = screenInk(inkM, scrB, nzB);
+      const yOut = screenInk(inkY, scrB, nzB);
+      data[p] = Math.max(0, Math.min(255, Math.round(baseR * (1 - cOut))));
+      data[p + 1] = Math.max(0, Math.min(255, Math.round(baseG * (1 - mOut))));
+      data[p + 2] = Math.max(0, Math.min(255, Math.round(baseB * (1 - yOut))));
+    }
+  }
+  return data;
+}
+
 /** onPrint(fn): fn(ms, widthPx, heightPx) after every print (the 3D harness's printStats() uses it). */
 let _onPrint = null;
 export function onPrint(fn) { _onPrint = fn; }
 
-export function printCard(pts, { pxPerUnit = 64, scale = 1, sheet = null, seed = 1, paint = null, maxPx = 2048, bleed = null, tooth = 0.45, effects = 1, holes = null } = {}) {
+export function printCard(pts, { pxPerUnit = 64, scale = 1, sheet = null, seed = 1, paint = null, maxPx = 2048, bleed = null, tooth = 0.45, effects = 1, holes = null, risograph = false, reliefStrength = 3.2, fibreNormalStrength = 1.4 } = {}) {
   const t0 = performance.now();
   // effects: 0 = layers print flat (no lip / shadow / shade / cut edge): for pieces the lens blurs anyway (far, near)
   // holes: outlines cut out of the card (a door you walk through, windows, the gaps between rungs or spokes), in shape
@@ -547,6 +744,67 @@ export function printCard(pts, { pxPerUnit = 64, scale = 1, sheet = null, seed =
   // layer effects (shadow offset, lip, cut edge) are sized in shape units: 0.1 unit (~2 px on screen at the templates'
   // framing, where the hero is ~3.6 units) times the depth multiplier, converted to print pixels
   const depthPx = (k = 1) => Math.max(1.2 * scale, Math.min(16 * scale, 0.1 * ppu * k));
+  const ensureRelief = () => {
+    if (!P.reliefCanvas) {
+      P.reliefCanvas = makeCanvas(W, H);
+      const rc = P.reliefCanvas.getContext('2d', { willReadFrequently: true });
+      rc.fillStyle = '#808080';
+      rc.fillRect(0, 0, W, H);
+    }
+    return P.reliefCanvas;
+  };
+  const stampRelief = (shapeOrFn, sign, { depth = 0.85, bevelPx = 3.4, color = null, highlight = 0.22, shadow = 0.24, light = [-0.55, 0.83] } = {}) => {
+    const M = scratch(3, W, H), mg = M.getContext('2d', { willReadFrequently: true });
+    mg.setTransform(ppu, 0, 0, -ppu, -box.x0 * ppu, box.y1 * ppu);
+    mg.fillStyle = '#fff'; mg.strokeStyle = '#fff'; mg.lineCap = 'round'; mg.lineJoin = 'round';
+    if (typeof shapeOrFn === 'function') shapeOrFn(mg, P);
+    else mg.fill(shapeOrFn instanceof Path2D ? shapeOrFn : pathOf(shapeOrFn));
+    if (color) {
+      const T = scratch(1, W, H), tg = T.getContext('2d');
+      tg.drawImage(M, 0, 0); tg.globalCompositeOperation = 'source-in'; tg.fillStyle = color; tg.fillRect(0, 0, W, H);
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(T, 0, 0); g.restore();
+    }
+    if (!effects) return;
+    const rc = ensureRelief().getContext('2d', { willReadFrequently: true });
+    const B = scratch(1, W, H), bg = B.getContext('2d');
+    const tone = sign > 0 ? '#ffffff' : '#000000';
+    const bpx = Math.max(0.8, bevelPx * scale);
+    bg.shadowColor = tone; bg.shadowBlur = bpx;
+    bg.drawImage(M, 0, 0);
+    bg.shadowBlur = 0; bg.globalCompositeOperation = 'source-in'; bg.fillStyle = tone; bg.fillRect(0, 0, W, H);
+    rc.save();
+    rc.globalAlpha = Math.max(0.05, Math.min(1, depth * 0.62));
+    rc.drawImage(B, 0, 0);
+    rc.globalAlpha = Math.max(0.05, Math.min(1, depth * 0.48));
+    const C = scratch(2, W, H), cg = C.getContext('2d');
+    cg.drawImage(M, 0, 0); cg.globalCompositeOperation = 'source-in'; cg.fillStyle = tone; cg.fillRect(0, 0, W, H);
+    rc.drawImage(C, 0, 0);
+    rc.restore();
+    const ll = Math.hypot(light[0], light[1]) || 1, lx = light[0] / ll, ly = -light[1] / ll;
+    const off = Math.max(1.0 * scale, bpx * 0.55);
+    const edgeBand = (dx, dy, tintCol) => {
+      const E = scratch(2, W, H), eg = E.getContext('2d');
+      eg.drawImage(M, 0, 0); eg.globalCompositeOperation = 'destination-out'; eg.drawImage(M, dx, dy);
+      eg.globalCompositeOperation = 'source-in'; eg.fillStyle = tintCol; eg.fillRect(0, 0, W, H);
+      return E;
+    };
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    if (sign > 0) {
+      if (shadow > 0) { g.globalAlpha = shadow * 0.36; g.drawImage(edgeBand(lx * off, ly * off, '#3a1e0c'), 0, 0); }
+      if (highlight > 0) { g.globalAlpha = highlight * 0.45; g.drawImage(edgeBand(-lx * off, -ly * off, '#fff6e2'), 0, 0); }
+    } else {
+      if (shadow > 0) {
+        g.globalAlpha = shadow * 0.28;
+        const Gv = scratch(2, W, H), gg = Gv.getContext('2d');
+        gg.drawImage(M, 0, 0); gg.globalCompositeOperation = 'source-in'; gg.fillStyle = '#381c0a'; gg.fillRect(0, 0, W, H);
+        g.drawImage(Gv, 0, 0);
+        g.globalAlpha = shadow * 0.42;
+        g.drawImage(edgeBand(-lx * off, -ly * off, '#2d1507'), 0, 0);
+      }
+      if (highlight > 0) { g.globalAlpha = highlight * 0.44; g.drawImage(edgeBand(lx * off, ly * off, '#fff6e2'), 0, 0); }
+    }
+    g.restore();
+  };
   const P = {
     g, r, box, px, pts, U,
     clip() { g.save(); tracePath(g, pts); g.clip(); },
@@ -698,7 +956,156 @@ export function printCard(pts, { pxPerUnit = 64, scale = 1, sheet = null, seed =
      * (that reads as an outline effect or a sticker), never white, never torn. width = the pale band at its widest, in
      * SHAPE units (~1.5 % of the piece's height); light = direction toward the key in shape space (y up).
      */
-    rim({ width = 0.016 * box.h, color = 'auto', dark = 'auto', darkWidth = null, light = [-0.55, 0.83], wobble = 0.25, alpha = 1, skip = null } = {}) {
+    /**
+     * Raised blind-emboss or tinted die-emboss relief: writes a rounded heightfield into P.reliefCanvas (baked into a
+     * real 3D tangent-space normal map blended with paper-fibre normals) plus subtle ambient rim cues.
+     * shapeOrFn: closed polygon [[x, y], ...], Path2D, or (rg, P) => { rg.fill... / rg.stroke... } in shape units.
+     */
+    emboss(shapeOrFn, opts = {}) { stampRelief(shapeOrFn, 1, opts); },
+    /**
+     * Pressed blind-deboss groove, score crease, stitching seam or letterpress indentation: recesses P.reliefCanvas so
+     * 3D key and point lights catch the opposite lip of the pressed trench dynamically.
+     */
+    deboss(shapeOrFn, { groove = 0.26, lip = 0.22, ...opts } = {}) {
+      stampRelief(shapeOrFn, -1, { shadow: groove, highlight: lip, ...opts });
+    },
+    /**
+     * Single spot-colour Risograph / silkscreen stencil layer: prints `shapeOrFn` shifted by `misregPx`, screened
+     * through an angled halftone dot lattice with soy-ink micro-voids, and overprinted with `multiply` so overlapping
+     * Riso plates mix into rich third colours on the paper stock.
+     */
+    risoLayer(shapeOrFn, color = '#d64b38', { dotPx = 3.2, angleDeg = 22, misregPx = [1.6, -1.1], density = 0.78, grain = 0.16, multiply = true, alpha = 0.92 } = {}) {
+      const M = scratch(3, W, H), mg = M.getContext('2d', { willReadFrequently: true });
+      mg.setTransform(ppu, 0, 0, -ppu, -box.x0 * ppu, box.y1 * ppu);
+      mg.translate((misregPx[0] || 0) * px, -(misregPx[1] || 0) * px);
+      mg.fillStyle = '#fff'; mg.strokeStyle = '#fff'; mg.lineCap = 'round'; mg.lineJoin = 'round';
+      if (typeof shapeOrFn === 'function') shapeOrFn(mg, P);
+      else mg.fill(shapeOrFn instanceof Path2D ? shapeOrFn : pathOf(shapeOrFn));
+      mg.setTransform(1, 0, 0, 1, 0, 0);
+      const img = mg.getImageData(0, 0, W, H), d = img.data;
+      const [cr, cg2, cb] = toRGB(color);
+      const per = Math.max(1.8, dotPx * scale), ang = (angleDeg * Math.PI) / 180;
+      const ca = Math.cos(ang) / per, sa2 = Math.sin(ang) / per, TAU = Math.PI * 2;
+      const seedOff = Math.floor(r() * 9973);
+      for (let y = 0, p = 0; y < H; y++) {
+        for (let x = 0; x < W; x++, p += 4) {
+          const cov = d[p + 3] / 255;
+          if (cov < 0.02) { d[p + 3] = 0; continue; }
+          const u = x * ca - y * sa2, v = x * sa2 + y * ca;
+          const scr = 0.5 + 0.25 * (Math.cos(u * TAU) + Math.cos(v * TAU));
+          let q = (Math.imul(x + 17, 374761393) + Math.imul(y + 53, 668265263) + seedOff) | 0;
+          q = Math.imul(q ^ (q >>> 13), 1274126177);
+          const nz = ((q ^ (q >>> 16)) >>> 0) / 4294967296;
+          const lvl = cov * density;
+          const thr = (1 - scr) * 0.78 + 0.06 + (nz - 0.5) * 0.14;
+          let aOut = Math.max(0, Math.min(1, (lvl - thr + 0.12) / 0.24));
+          if (grain > 0 && nz > 0.74) aOut *= 1 - grain * ((nz - 0.74) / 0.26) * 1.5;
+          if (multiply) {
+            const k = aOut * alpha;
+            d[p] = Math.round(255 - (255 - cr) * k);
+            d[p + 1] = Math.round(255 - (255 - cg2) * k);
+            d[p + 2] = Math.round(255 - (255 - cb) * k);
+            d[p + 3] = aOut > 0.01 ? 255 : 0;
+          } else {
+            d[p] = cr; d[p + 1] = cg2; d[p + 2] = cb; d[p + 3] = Math.round(aOut * alpha * 255);
+          }
+        }
+      }
+      mg.putImageData(img, 0, 0);
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = multiply ? 'multiply' : 'source-over';
+      g.drawImage(M, 0, 0);
+      g.restore();
+    },
+    /** Apply whole-card 2-plate Risograph halftone dot screening, slight plate misregistration, and edge ink-squash. */
+    risograph(opts = {}) {
+      const img = g.getImageData(0, 0, W, H);
+      applyRisographRGBA(img.data, W, H, {
+        seed: seed * 131 + 17,
+        ...opts,
+        dotPx: (opts.dotPx ?? 3.1) * scale,
+        misregPx: [(opts.misregPx?.[0] ?? 1.4) * scale, (opts.misregPx?.[1] ?? -0.95) * scale],
+      });
+      g.putImageData(img, 0, 0);
+    },
+    /**
+     * Feathered raw-pulp edge for handmade deckled / water-torn paper: wider raw-cotton core bevel on lit edges,
+     * fine pulled radial cellulose fibre whiskers visible in close-ups, and a broken organic umber under-edge
+     * (skipping hinge fold lines).
+     */
+    deckleRim({ width = 0.024 * box.h, color = 'auto', dark = 'auto', hairs = 1, light = [-0.55, 0.83], alpha = 1, skip = null } = {}) {
+      if (color === 'auto' || dark === 'auto') {
+        const s8 = makeCanvas(4, 4), sg = s8.getContext('2d', { willReadFrequently: true });
+        sg.drawImage(c, 0, 0, 4, 4);
+        const d = sg.getImageData(0, 0, 4, 4).data; let sr = 0, sgg = 0, sb = 0, sa = 0;
+        for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; sr += d[i] * a; sgg += d[i + 1] * a; sb += d[i + 2] * a; sa += a; }
+        const mean = toHex(sa > 0 ? [sr / sa, sgg / sa, sb / sa] : [210, 198, 176]);
+        if (color === 'auto') color = mix(mean, '#fbf3e2', 0.84);
+        if (dark === 'auto') dark = mix(shade(mean, -0.52), '#4e2c14', 0.5);
+      }
+      const ll = Math.hypot(light[0], light[1]) || 1, lx = light[0] / ll, ly = light[1] / ll;
+      const nz = edgeNoise(r, 79);
+      const cuts = [[pts, 1, skip], ...(holes || []).map((h) => [h, -1, null])];
+      const outerFeather = new Path2D(), innerCore = new Path2D(), whiskers = new Path2D(), brokenDark = new Path2D();
+      let s = 0;
+      for (const [poly, side, sk] of cuts) {
+        let area = 0;
+        for (let i = 0; i < poly.length; i++) { const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length]; area += x0 * y1 - x1 * y0; }
+        const sgn = (area >= 0 ? 1 : -1) * side;
+        for (let i = 0; i < poly.length; i++) {
+          const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length];
+          const len = Math.hypot(x1 - x0, y1 - y0); if (len < 1e-9) continue;
+          if (sk && sk(x0, y0, x1, y1)) { s += len; continue; }
+          const nx = sgn * (y1 - y0) / len, ny = -sgn * (x1 - x0) / len;
+          const tx = (x1 - x0) / len, ty = (y1 - y0) / len;
+          const facing = Math.max(0, nx * lx + ny * ly);
+          const stepU = Math.max(px * 1.4, width * 0.36);
+          const n = Math.max(1, Math.ceil(len / stepU));
+          for (let j = 0; j < n; j++) {
+            const t = j / n, cx = x0 + (x1 - x0) * t, cy = y0 + (y1 - y0) * t;
+            const wob = 1 + 0.42 * nz((s / Math.max(width, px)) * 0.5);
+            const w = width * (0.28 + 1.15 * facing) * wob;
+            if (w > px * 0.5) {
+              outerFeather.moveTo(cx + w * 1.32, cy); outerFeather.arc(cx, cy, w * 1.32, 0, Math.PI * 2);
+              innerCore.moveTo(cx + w * 0.72, cy); innerCore.arc(cx, cy, w * 0.72, 0, Math.PI * 2);
+            }
+            if (hairs > 0 && r() < 0.45 * hairs) {
+              const hl = width * (0.65 + r() * 1.25) * (0.55 + 0.7 * facing);
+              const slant = (r() - 0.5) * 0.9;
+              const ix = cx - nx * hl + tx * hl * slant, iy = cy - ny * hl + ty * hl * slant;
+              whiskers.moveTo(cx + nx * px * 0.5, cy + ny * px * 0.5);
+              whiskers.lineTo(ix, iy);
+            }
+            if (r() < 0.74) {
+              const segL = Math.min(len * (1 - t), stepU * (0.6 + r() * 0.7));
+              brokenDark.moveTo(cx, cy);
+              brokenDark.lineTo(cx + tx * segL, cy + ty * segL);
+            }
+            s += len / n;
+          }
+        }
+      }
+      g.save();
+      g.fillStyle = color;
+      g.globalAlpha = alpha * 0.42; g.fill(outerFeather);
+      g.globalAlpha = alpha * 0.86; g.fill(innerCore);
+      if (hairs > 0) {
+        g.strokeStyle = mix(color, '#ffffff', 0.35);
+        g.lineWidth = Math.max(0.85 * px, width * 0.14);
+        g.lineCap = 'round';
+        g.globalAlpha = alpha * 0.68;
+        g.stroke(whiskers);
+      }
+      g.strokeStyle = dark;
+      g.lineWidth = 2 * Math.max(width * 0.28, 1.05 * px);
+      g.lineCap = 'round';
+      g.globalAlpha = alpha * 0.72;
+      g.stroke(brokenDark);
+      g.restore();
+    },
+    rim({ width = 0.016 * box.h, color = 'auto', dark = 'auto', darkWidth = null, light = [-0.55, 0.83], wobble = 0.25, alpha = 1, skip = null, deckle = false } = {}) {
+      if (deckle) { P.deckleRim({ width: width * 1.35, color, dark, light, alpha, skip, ...(typeof deckle === 'object' ? deckle : {}) }); return; }
       // skip(x0, y0, x1, y1) -> true for outline segments that are FOLDS, not cuts (the hinge base, panel joins)
       if (color === 'auto' || dark === 'auto') {
         const s8 = makeCanvas(4, 4), sg = s8.getContext('2d', { willReadFrequently: true });
@@ -779,10 +1186,11 @@ export function printCard(pts, { pxPerUnit = 64, scale = 1, sheet = null, seed =
       g.restore();
     },
   };
-  // base: the card itself, then the user's print, then the paper showing through, then cut away outside
+  // base: the card itself, then the user's print, then optional Risograph screen pass, then the paper showing through, then cut away outside
   P.clip();
   if (paint) paint(P); else P.fill('#efe6d2');
   P.unclip();
+  if (risograph && effects > 0) P.risograph(typeof risograph === 'object' ? risograph : {});
   P.paper(sheet, 1);
   if (tooth > 0) applyTooth(g, W, H, Math.min(1, tooth)); // multiply barely marks dark ink: a neutral (mean grey) tooth in soft-light keeps dark card papery
   g.save();
@@ -794,6 +1202,24 @@ export function printCard(pts, { pxPerUnit = 64, scale = 1, sheet = null, seed =
   g.fill();
   if (holes && holes.length) { g.globalCompositeOperation = 'destination-out'; for (const h of holes) { tracePath(g, h); g.fill(); } }
   g.restore();
+  // Bake per-card relief + paper-fibre tangent-space normal map when P.emboss or P.deboss was used
+  let normalCanvas = null;
+  if (P.reliefCanvas && effects > 0) {
+    const rData = P.reliefCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+    let sheetRGBA = null, sheetW = 0, sheetH = 0;
+    if (sheet) {
+      if (!sheet._rgbaCache) sheet._rgbaCache = sheet.getContext('2d').getImageData(0, 0, sheet.width, sheet.height).data;
+      sheetRGBA = sheet._rgbaCache; sheetW = sheet.width; sheetH = sheet.height;
+    }
+    const nrmRGBA = heightToNormalRGBA(rData, W, H, {
+      strength: reliefStrength, sheetRGBA, sheetW, sheetH, fibreStrength: fibreNormalStrength, scale,
+    });
+    normalCanvas = makeCanvas(W, H);
+    const ng = normalCanvas.getContext('2d');
+    const nImg = ng.createImageData(W, H);
+    nImg.data.set(nrmRGBA);
+    ng.putImageData(nImg, 0, 0);
+  }
   // mean colour of the printed area (for card sides, shadows, palette checks)
   const m = makeCanvas(8, 8), mg = m.getContext('2d', { willReadFrequently: true });
   mg.drawImage(c, 0, 0, 8, 8);
@@ -804,7 +1230,7 @@ export function printCard(pts, { pxPerUnit = 64, scale = 1, sheet = null, seed =
   // bleed: for cards cut by GEOMETRY, fill outside the cut with a colour so mipmaps never pull in transparent black
   if (bleed) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.fillStyle = bleed; g.fillRect(0, 0, W, H); g.restore(); }
   if (_onPrint) _onPrint(performance.now() - t0, W, H);
-  return { canvas: c, box, pxPerUnit: ppu, mean, glow: P.glowCanvas || null };
+  return { canvas: c, box, pxPerUnit: ppu, mean, glow: P.glowCanvas || null, normal: normalCanvas, relief: P.reliefCanvas || null };
 }
 
 

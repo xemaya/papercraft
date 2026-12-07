@@ -223,7 +223,10 @@ Read only what the task needs, when it needs it (all files in `references/`). Th
   `glideSchedule`). Never flatten a brief for a 3D world into HTML cards.
 - **Film, trailer, Reel or any video:** `motion.md` section 11 (the film wiring: `autoOpen: false`, `H.cue`, `H.fold`,
   the camera controller, `checkContinuity`, light over time with `H.mixMood`; and how a film differs from the game: a
-  moving camera, a bigger subject, more going on), `formats.md` (sizes, safe areas, export) and `sound.md`, on the 3D
+  moving camera, a bigger subject, more going on), `cinema.md` (multi-shot camera presets, eye-level / low-angle
+  curved paper cycloramas, optical Rack Focus, Dolly-Zoom and sightline checks via `lib/paper-cinema.js`),
+  `micro-craft.md` (close-up handmade deckle edges, 3D emboss / deboss relief normals, Risograph halftone overprint
+  and multi-layer translucent vellum shadow-boxes), `formats.md` (sizes, safe areas, export) and `sound.md`, on the 3D
   path. `capture.py <project> shot:time=12.5` is a still at a film time. `python scripts/capture.py <project>
   clip:timeline=10,60 --size reel --audio --verify-frames 4` renders it on the fixed clock, mixes the paper sounds
   with the score and checks the MP4. The 2D path films only a walking hero's world, with no scripted camera and no
@@ -239,10 +242,10 @@ Then, as questions come up:
 
 | Question | Read | Kit |
 |---|---|---|
-| Your pieces: props, characters, buildings, creatures, machines, plants | `procedural-art.md` | `printCard` + `P.layer` / `P.parts`, `drawnPiece`; outlines: `shape.*`, `validateOutline` |
-| Which structure type builds a thing (trees, rocks, buildings, logos, cutouts, water, domes...) | `structures.md` | `structures.html` sampler; `crossCard`, `fanCard`, `boxFold`, `prismFold`, `extrudedLayerStack`, `imageCard`, `H.stack`, `H.dome`, `water` |
+| Your pieces: props, characters, buildings, creatures, machines, plants | `procedural-art.md`; `micro-craft.md` | `printCard` + `P.layer` / `P.parts` / `P.emboss` / `P.deboss` / `P.risoLayer`, `drawnPiece`; outlines: `shape.*`, `deckleOutline`, `validateOutline` |
+| Which structure type builds a thing (trees, rocks, buildings, logos, cutouts, water, domes, vellum lightboxes...) | `structures.md`; `micro-craft.md` | `structures.html` sampler; `crossCard`, `fanCard`, `boxFold`, `prismFold`, `extrudedLayerStack`, `vellumMaterial`, `vellumShadowBox`, `H.vellumBox`, `imageCard`, `H.stack`, `H.dome`, `water` |
 | Your constructions in detail: crosses, box folds, platforms, layered flats, bridges, piers, stairs | `mechanisms.md` (14: built ground) | `hinge`, `crossCard`, `layeredCard`, `boxFold`, `platform`, `WalkField` |
-| Timing, springs, puppets, the camera; films and scripted cameras | `motion.md` (11: film wiring) | `FlapSpring`, `windSway`, `FixedClock`, `glideSchedule`, `polarCameraPos`, `checkContinuity`; `H.cue`, `H.fold`, `H.setCameraController` |
+| Timing, springs, puppets, the camera; films and scripted cameras | `motion.md` (11: film wiring); `cinema.md` | `FlapSpring`, `windSway`, `FixedClock`, `glideSchedule`, `polarCameraPos`, `checkContinuity`; `SHOT_PRESETS`, `createCinema`, `createCyclorama`; `H.cue`, `H.fold`, `H.setCameraController` |
 | Endless worlds, a camera that follows the hero, composition | `worlds.md` | `walkArea` / `camBox`, `H.inReach`, `H.printed`, the fill in the example `scene.js` |
 | Seeing the range; turning a prompt and references into a world | `gallery.md`, section 2 | `assets/gallery/*.jpg` |
 | Another frame: 9:16, square, 4:5, 4K, ultrawide, a phone page; platform sizes, safe areas, video export | `formats.md` | `?size=` `?aspect=` `?safe=`; `capture.py --size`, `timeline=`, `video=`, `route=`, `--audio` |

@@ -7,7 +7,7 @@
 // Pairs with paperkit-2d.js for every texture. Tested with three r187 (import map or bundler providing 'three').
 // Units are yours; the defaults assume 1 unit = 1 cm (a 3.6 cm hero, 0.08 cm card).
 import * as THREE from 'three';
-import { paperSheet, normalMap as sheetNormal, printCard, rng, mix, shade, toRGB, toHex, shape as P2shape, validateOutline } from './paperkit-2d.js';
+import { paperSheet, normalMap as sheetNormal, printCard, rng, mix, shade, toRGB, toHex, bbox, deckleOutline, shape as P2shape, validateOutline } from './paperkit-2d.js';
 import { Spring, FlapSpring, windSway, WalkField } from './paper-motion.js';
 export { Spring, FlapSpring, windSway, WalkField };
 
@@ -97,6 +97,60 @@ export function paperMaterial({ color = '#ffffff', map = null, normalMap = null,
   return m;
 }
 
+const LAMBERT_VELLUM = /* glsl */`
+varying vec3 vViewPosition;
+uniform float uVellumWrap; uniform vec3 uVellumLeak; uniform float uVellumTrans; uniform vec3 uVellumTransTint; uniform float uVellumRim;
+float gPaperShadow = 1.0; float gPaperShadowT = 1.0;
+struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
+void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  float nl = dot( geometryNormal, directLight.direction );
+  float front = saturate( ( nl + uVellumWrap ) / ( 1.0 + uVellumWrap ) );
+  vec3 irradiance = front * directLight.color * mix( uVellumLeak, vec3( 1.0 ), gPaperShadow );
+  float back = saturate( ( - nl + 0.28 ) / 1.28 );
+  float scatter = 1.0 + uVellumRim * pow( 1.0 - abs( dot( geometryNormal, geometryViewDir ) ), 1.6 );
+  irradiance += back * uVellumTrans * scatter * uVellumTransTint * directLight.color * mix( 0.22, 1.0, gPaperShadowT );
+  reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+  gPaperShadow = 1.0; gPaperShadowT = 1.0;
+}
+void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+}
+#define RE_Direct RE_Direct_Lambert
+#define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert
+`;
+
+/**
+ * Dead-matte translucent vellum / tracing-paper / washi material for multi-layer cutout lightboxes, lanterns and shoji
+ * screens: wide front diffusion (`wrap`), strong warm rear pulp transmission (`translucency`, `transTint`) that catches
+ * rear cutout shadows via PCSS, semi-translucent `opacity`, and `depthWrite: true` so PaperPost optical DoF blurs cleanly.
+ */
+export function vellumMaterial({ color = '#fcf5e6', map = null, normalMap = null, normalScale = 0.35, opacity = 0.86, wrap = 0.68, translucency = 0.96, transTint = '#ffd088', rimScatter = 0.28, side = THREE.DoubleSide, emissive = null, emissiveMap = null, emissiveIntensity = 0.4, depthWrite = true, alphaTest = 0 } = {}) {
+  const m = new THREE.MeshLambertMaterial({
+    color, map, normalMap, side, transparent: opacity < 1, opacity, depthWrite,
+    ...(alphaTest > 0 ? { alphaTest } : {}),
+  });
+  if (normalMap) m.normalScale.set(normalScale, normalScale);
+  if (emissive) { m.emissive.set(emissive); m.emissiveIntensity = emissiveIntensity; }
+  if (emissiveMap) m.emissiveMap = emissiveMap;
+  const uWrap = { value: wrap };
+  const uTrans = { value: translucency };
+  const uTint = { value: new THREE.Color(transTint) };
+  const uRim = { value: rimScatter };
+  m.userData.vellumUniforms = { wrap: uWrap, translucency: uTrans, transTint: uTint, rimScatter: uRim };
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uVellumWrap = uWrap;
+    shader.uniforms.uVellumLeak = PAPER_LIGHT.leak;
+    shader.uniforms.uVellumTrans = uTrans;
+    shader.uniforms.uVellumTransTint = uTint;
+    shader.uniforms.uVellumRim = uRim;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_lambert_pars_fragment>', LAMBERT_VELLUM)
+      .replace('#include <lights_fragment_begin>', paperLightsChunk());
+  };
+  m.customProgramCacheKey = () => (alphaTest > 0 ? 'papercraft-vellum-cutout' : 'papercraft-vellum');
+  return m;
+}
+
 /** A copy of a paper material that keeps its paper lighting (three's clone() drops onBeforeCompile) and shares its
  *  textures (no second upload): a second plane, a tinted twin, the same print on another card. */
 export function cloneMaterial(m) {
@@ -134,17 +188,27 @@ export function printScale() { return PRINT_SCALE; }
  *  contact    darkening toward the fold line { amount 0.1-0.14, height in units }: the card visibly touches the page
  *  back       'kraft' (55 % front colour + 45 % kraft), 'mirror' (same print mirrored, like a real die-cut) or a paint fn
  */
-export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth = 0.06, edgeColor = 'auto', ink = '#3a291c', keyline = false, contact = { amount: 0.12, height: 0.4 }, pxPerUnit = 64, backRes = 0.5, seed = 1, back = 'kraft', tone = 0.04, geomPts = null, materials = null, folds = ['bottom'], rimLight = [-0.55, 0.83], glowColor = '#ffc45a', glow = 2.2, effects = 1, holes = null } = {}) {
+export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth = 0.06, edgeColor = 'auto', ink = '#3a291c', keyline = false, contact = { amount: 0.12, height: 0.4 }, pxPerUnit = 64, backRes = 0.5, seed = 1, back = 'kraft', tone = 0.04, geomPts = null, materials = null, folds = ['bottom'], rimLight = [-0.55, 0.83], glowColor = '#ffc45a', glow = 2.2, effects = 1, holes = null, deckle = false, risograph = false, reliefScale = 1.15, reliefStrength = 3.2 } = {}) {
   // effects: 0 = print the layers flat (pieces the lens blurs: far rows, big foreground cards); builds much faster
   // rimLight: direction toward the key in the print (x right, y up): the side of the cut edge that gets the pale
   // highlight (key from the right: [0.55, 0.83]). back: 'kraft' | 'mirror' | paint fn | false (no back print).
   // glow: emissiveIntensity of printed panes (P.glow); setGlow(v) sets it: ~0.35 by day, ~1-1.5 at night (exposure ~1).
   // folds: which straight edges of the outline are FOLDS, not cuts ('bottom' = the hinge base on the page, 'top', 'left',
   // 'right', or a function (x0, y0, x1, y1) => bool). A fold gets no printed rim: one sheet bending has no cut edge.
-  // geomPts: cut the card to a different outline than the print (e.g. one half of a slotted card); UVs stay in shape units
-  // materials: reuse the printed materials of another card cut from the same print (no second print)
-  // holes: outlines cut through the card, inside its outline (a door to walk through, windows, gaps between rungs or
-  // spokes): cut in the geometry, their walls get the side colour, the print rims them like the outline
+  // deckle: true | { amp, fine, hairs } perturbs non-fold cut edges into a fibrous handmade tear & feathered pulp rim.
+  // risograph: true | { dotPx, angleDeg, misregPx, strength } screens the card through a 2-plate Riso halftone pass.
+  const dOpts = deckle && typeof deckle === 'object' ? deckle : null;
+  if (deckle && !geomPts) {
+    const rawBox = bbox(pts);
+    const candidate = deckleOutline(pts, rng(seed * 3571 + 29), { skip: foldSkip(folds, rawBox), ...(dOpts || {}) });
+    if (validateOutline(candidate).ok) pts = candidate;
+    if (holes && holes.length && (!dOpts || dOpts.holes !== false)) {
+      holes = holes.map((h, hi) => {
+        const dh = deckleOutline(h, rng(seed * 4111 + hi * 97 + 7), { keepBase: false, ...(dOpts || {}) });
+        return validateOutline(dh).ok ? dh : h;
+      });
+    }
+  }
   const shapeTHREE = new THREE.Shape((geomPts || pts).map(([x, y]) => new THREE.Vector2(x, y)));
   if (holes && holes.length) shapeTHREE.holes = holes.map((h) => new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
   const geo = new THREE.ExtrudeGeometry(shapeTHREE, { depth: thickness, bevelEnabled: false, curveSegments: 1 });
@@ -167,8 +231,7 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
   }
   const r = rng(seed * 7919 + 13);
   const finish = (P) => {
-    // contact darkening at the fold line, then the printed cut edge (P.rim: a dark line at the silhouette, a pale
-    // highlight on the lit edges only, nothing along folds)
+    // contact darkening at the fold line, then the printed cut edge (P.rim or P.deckleRim)
     if (contact && contact.amount > 0) P.draw((g) => {
       const gr = g.createLinearGradient(0, P.box.y0, 0, P.box.y0 + contact.height);
       const [cr, cg, cb] = contact.color ? toRGB(contact.color) : [60, 34, 14];   // contact.color: the world's shadow colour (default umber)
@@ -176,10 +239,16 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
       g.fillStyle = gr; g.fillRect(P.box.x0 - 1, P.box.y0 - 1, P.box.w + 2, contact.height + 1);
     });
     if (keyline) P.outline(ink);                       // optional faint key line; the shipped style has none
-    if (edgeWidth > 0) P.rim({ width: edgeWidth, color: edgeColor, skip: foldSkip(folds, P.box), light: rimLight });
+    if (edgeWidth > 0) {
+      if (deckle) P.deckleRim({ width: edgeWidth * 1.35, color: edgeColor, skip: foldSkip(folds, P.box), light: rimLight, ...(dOpts || {}) });
+      else P.rim({ width: edgeWidth, color: edgeColor, skip: foldSkip(folds, P.box), light: rimLight });
+    }
   };
   const bleed = edgeColor === 'auto' ? '#d9c8a8' : edgeColor;
-  const front = printCard(pts, { pxPerUnit, scale: PRINT_SCALE, sheet: paper.sheet, seed, bleed, effects, holes, paint: (P) => { if (paint) paint(P); else P.fill('#efe6d2'); finish(P); } });
+  const front = printCard(pts, {
+    pxPerUnit, scale: PRINT_SCALE, sheet: paper.sheet, seed, bleed, effects, holes, risograph, reliefStrength,
+    paint: (P) => { if (paint) paint(P); else P.fill('#efe6d2'); finish(P); },
+  });
   const avg = front.mean;
   const k = 1 + (r() * 2 - 1) * tone; // per-sheet tone: "the same colour" from slightly different sheets
   const tint = new THREE.Color().setRGB(k * (1 + (k - 1) * 0.35), k, k * (1 - (k - 1) * 0.5));
@@ -190,7 +259,15 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
     const { x0, y0, w, h } = front.box;
     tex.repeat.set((flip ? -1 : 1) / w, 1 / h);
     tex.offset.set(flip ? front.box.x1 / w : -x0 / w, -y0 / h);
-    const m = paperMaterial({ map: tex, normalMap: paper.normalMap, normalScale: 0.7 }); // fibre you can see at 1-3 px
+    let nrmMap = paper.normalMap, nrmScale = 0.7;
+    if (print.normal && !flip) {
+      nrmMap = new THREE.CanvasTexture(print.normal);
+      nrmMap.anisotropy = paper.map.anisotropy;
+      nrmMap.repeat.copy(tex.repeat);
+      nrmMap.offset.copy(tex.offset);
+      nrmScale = reliefScale;
+    }
+    const m = paperMaterial({ map: tex, normalMap: nrmMap, normalScale: nrmScale });
     m.color.copy(tint);
     if (print.glow && !flip) { // lit panes: an emissive map; HDR values > 1 turn into bokeh discs in the lens blur
       const e = new THREE.CanvasTexture(print.glow); e.colorSpace = THREE.SRGBColorSpace;
@@ -202,7 +279,7 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
   const sideMat = paperMaterial({ color: edgeColorFor(avg), map: paper.map, normalMap: paper.normalMap, normalScale: 0.25 });
   const mats = [faceMat(front, false), sideMat];
   if (back === 'mirror') {      // a die-cut printed on both sides: the back shows the same print, mirrored (no second print)
-    mats.push(faceMat({ ...front, glow: null }, true));
+    mats.push(faceMat({ ...front, glow: null, normal: null }, true));
     splitLids();
   } else if (back) {
     const backPaint = typeof back === 'function' ? back
@@ -215,7 +292,7 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
   const mesh = new THREE.Mesh(geo, mats);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.userData.card = { thickness, box: front.box, color: avg, outline: geomPts || pts };
+  mesh.userData.card = { thickness, box: front.box, color: avg, outline: geomPts || pts, hasRelief: !!front.normal, deckle: !!deckle, risograph: !!risograph };
   mesh.userData.setGlow = (v) => { if (mats[0].emissiveMap) mats[0].emissiveIntensity = v; }; // lights on / off, flicker
   return mesh;
 }
@@ -946,6 +1023,183 @@ export function extrudedLayerStack(shape2d, { scale = 1, layers = [{ depth: 0.12
   return g;
 }
 
+/**
+ * Multi-layer boolean-cutout + translucent vellum paper-sculpture lightbox / tunnel-book / lantern (`多层镂空半透纸雕`).
+ * Layers are ordered from BACK (`i = 0`, at `z = -depth`) to FRONT (`i = N - 1`, at `z = 0` on the hinge line):
+ *   - `kind: 'cutout'` (default): opaque die-cut cardstock (`pts`, `holes`, `paint`, `deckle`, `risograph`, `emboss`/`deboss`)
+ *   - `kind: 'vellum'`: translucent fibrous vellum diffuser sheet (`color`, `opacity`, `translucency`, `glow`, `paint`)
+ *   - `kind: 'hybrid'`: opaque die-cut cardstock lattice/arch backed immediately by a laminated glowing vellum pane
+ * Includes optional folding side cheeks & top hood (`casing: true`) so the sculpture encloses internal warm light yet
+ * folds down into a non-overlapping flat stack when mounted on `hinge()` (`userData.follow(p)`), and registers unified
+ * `userData.setGlow(v)` so `H.glowing(group)` illuminates all internal vellum panes from dusk into night.
+ */
+export function vellumShadowBox({
+  w = 2.4, h = 3.0, depth = 0.95, pts = null, layers = [], casing = true, hood = true,
+  casingColor = '#cbb694', casingPaint = null, paper = null, seed = 1, thickness = 0.06,
+  edgeWidth = 0.05, pxPerUnit = 56, rimLight = [-0.55, 0.83],
+} = {}) {
+  if (!paper || !paper.sheet || !paper.map) {
+    throw new Error('papercraft vellumShadowBox: pass { paper } from paperTextures(renderer, ...)');
+  }
+  const outerPts = pts || P2shape.roundedRect(w, h, Math.min(0.16, w * 0.08, h * 0.06));
+  const outerBox = bbox(outerPts);
+  const aniso = paper.map.anisotropy || 4;
+  const g = new THREE.Group();
+  const litFns = [];
+
+  const buildVellumMesh = (vPts, { color = '#fcf4e3', opacity = 0.86, translucency = 0.98, glow = 0.45, glowColor = '#ffca74', paint = null, holes = null, seed: s = 1 } = {}) => {
+    const vp = printCard(vPts, {
+      pxPerUnit: Math.max(36, pxPerUnit * 0.85), scale: PRINT_SCALE, sheet: paper.sheet, seed: s,
+      bleed: color, tooth: 0.28, effects: 1, holes,
+      paint: (P) => {
+        P.fill(color);
+        P.draw((ctx) => {
+          const cx = (P.box.x0 + P.box.x1) * 0.5, cy = P.box.y0 + P.box.h * 0.52;
+          const rad = Math.max(P.box.w, P.box.h) * 0.62;
+          const gr = ctx.createRadialGradient(cx, cy, rad * 0.06, cx, cy, rad);
+          gr.addColorStop(0, mix(color, '#fffdf6', 0.55));
+          gr.addColorStop(1, shade(color, -0.08));
+          ctx.fillStyle = gr;
+          ctx.fillRect(P.box.x0 - 0.5, P.box.y0 - 0.5, P.box.w + 1, P.box.h + 1);
+        });
+        if (paint) paint(P);
+        P.glow((gc) => {
+          const cx = (P.box.x0 + P.box.x1) * 0.5, cy = P.box.y0 + P.box.h * 0.52;
+          const rad = Math.max(P.box.w, P.box.h) * 0.65;
+          const gr = gc.createRadialGradient(cx, cy, rad * 0.04, cx, cy, rad);
+          gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+          gr.addColorStop(0.55, 'rgba(255,235,195,0.52)');
+          gr.addColorStop(1, 'rgba(255,210,140,0.14)');
+          gc.fillStyle = gr;
+          gc.fillRect(P.box.x0 - 0.5, P.box.y0 - 0.5, P.box.w + 1, P.box.h + 1);
+        });
+      },
+    });
+    const sh = new THREE.Shape(vPts.map(([x, y]) => new THREE.Vector2(x, y)));
+    if (holes && holes.length) sh.holes = holes.map((hl) => new THREE.Path(hl.map(([x, y]) => new THREE.Vector2(x, y))));
+    const vThick = Math.max(0.018, thickness * 0.42);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: vThick, bevelEnabled: false, curveSegments: 1 });
+    geo.translate(0, 0, -vThick * 0.5);
+    const tex = new THREE.CanvasTexture(vp.canvas);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso;
+    tex.repeat.set(1 / vp.box.w, 1 / vp.box.h);
+    tex.offset.set(-vp.box.x0 / vp.box.w, -vp.box.y0 / vp.box.h);
+    let eMap = null;
+    if (vp.glow) {
+      eMap = new THREE.CanvasTexture(vp.glow);
+      eMap.colorSpace = THREE.SRGBColorSpace;
+      eMap.repeat.copy(tex.repeat); eMap.offset.copy(tex.offset);
+    }
+    const mat = vellumMaterial({
+      map: tex, normalMap: paper.normalMap, normalScale: 0.32,
+      opacity, translucency, transTint: glowColor,
+      emissive: glowColor, emissiveMap: eMap, emissiveIntensity: glow,
+    });
+    const weight = glow / 0.45;
+    litFns.push((v) => { mat.emissiveIntensity = v * weight; });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = false; // vellum diffuses light rather than casting opaque solid shadows
+    mesh.receiveShadow = true;
+    mesh.userData.vellum = true;
+    return mesh;
+  };
+
+  const N = Math.max(1, layers.length);
+  const planes = [];
+  layers.forEach((L, i) => {
+    const kind = L.kind || 'cutout';
+    const lPts = L.pts || outerPts;
+    const s = seed + i * 23;
+    let node;
+    if (kind === 'vellum') {
+      node = buildVellumMesh(lPts, { ...L, seed: s });
+    } else {
+      const card = makeCard(lPts, {
+        paper, seed: s, thickness, edgeWidth: L.edgeWidth ?? edgeWidth, pxPerUnit,
+        paint: L.paint || null, holes: L.holes || null, deckle: L.deckle || false,
+        risograph: L.risograph || false, rimLight, folds: L.folds || ['bottom'],
+        back: i === N - 1 && casing ? 'kraft' : 'mirror',
+      });
+      if (card.userData.setGlow) litFns.push(card.userData.setGlow);
+      if (kind === 'hybrid') {
+        const holder = new THREE.Group();
+        const panePts = L.vellumPts || lPts;
+        const pane = buildVellumMesh(panePts, {
+          color: L.vellumColor || '#fcf4e3', opacity: L.opacity ?? 0.88,
+          translucency: L.translucency ?? 0.98, glow: L.glow ?? 0.48,
+          glowColor: L.glowColor || '#ffca74', paint: L.vellumPaint || null,
+          holes: null, seed: s + 11,
+        });
+        pane.position.z = -thickness * 0.76;
+        holder.add(pane, card);
+        node = holder;
+      } else {
+        node = card;
+      }
+    }
+    if (L.scale && L.scale !== 1) node.scale.set(L.scale, L.scale, 1);
+    if (L.y) node.position.y = L.y;
+    const zOpen = L.z ?? (N === 1 ? 0 : -depth * (1 - i / (N - 1)));
+    const zFlat = -(N - 1 - i) * thickness * 1.45;
+    node.position.z = zOpen;
+    g.add(node);
+    planes.push({ node, zOpen, zFlat });
+  });
+
+  let leftCheek = null, rightCheek = null, topHood = null;
+  if (casing && depth > thickness * 2) {
+    const cPaint = casingPaint || ((P) => {
+      P.gradient(shade(casingColor, 0.05), shade(casingColor, -0.1));
+      P.deboss((rg) => {
+        rg.lineWidth = 0.04;
+        rg.strokeRect(P.box.x0 + 0.08, 0.12, P.box.w - 0.16, Math.max(0.2, P.box.h - 0.24));
+      }, { depth: 0.55, groove: 0.2 });
+      P.felt(0.4);
+    });
+    const cheekH = Math.max(0.4, outerBox.h * 0.92);
+    const makeCheek = (side) => {
+      const cPts = [[0, 0], [depth * side, 0], [depth * side, cheekH], [0, cheekH]];
+      const ordered = side > 0 ? cPts : cPts.slice().reverse();
+      const cm = makeCard(ordered, {
+        paper, seed: seed + (side > 0 ? 211 : 223), thickness, edgeWidth: edgeWidth * 0.8,
+        pxPerUnit: Math.max(32, pxPerUnit * 0.75), paint: cPaint,
+        folds: (x0, y0, x1, y1) => (Math.abs(x0) < 1e-6 && Math.abs(x1) < 1e-6) || (Math.abs(y0) < 1e-6 && Math.abs(y1) < 1e-6),
+      });
+      const pv = new THREE.Group();
+      pv.position.set(side * (outerBox.w * 0.5), 0, -thickness * 0.65);
+      pv.add(cm);
+      return pv;
+    };
+    rightCheek = makeCheek(1);
+    leftCheek = makeCheek(-1);
+    g.add(rightCheek, leftCheek);
+    if (hood) {
+      const hCard = makeCard(P2shape.rect(outerBox.w, depth), {
+        paper, seed: seed + 239, thickness, edgeWidth: edgeWidth * 0.8,
+        pxPerUnit: Math.max(32, pxPerUnit * 0.75), paint: cPaint, folds: ['bottom'],
+      });
+      topHood = new THREE.Group();
+      topHood.position.set(0, cheekH, -thickness * 0.65);
+      topHood.add(hCard);
+      g.add(topHood);
+    }
+  }
+
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  g.userData.follow = (p) => {
+    const e = sm(0.1, 0.82, p), eHood = sm(0.42, 0.95, p);
+    for (const pl of planes) pl.node.position.z = pl.zFlat + (pl.zOpen - pl.zFlat) * e;
+    if (rightCheek) rightCheek.rotation.y = Math.PI - (Math.PI / 2) * e;
+    if (leftCheek) leftCheek.rotation.y = -Math.PI + (Math.PI / 2) * e;
+    if (topHood) topHood.rotation.x = -(Math.PI / 2) * eHood;
+  };
+  g.userData.follow(1);
+  g.userData.setGlow = (v) => { for (const fn of litFns) fn(v); };
+  g.userData.planes = planes;
+  g.userData.bounds = { ...outerBox, depth };
+  return g;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // light: key from the upper left, frontal fill, hemisphere sky; contact-hardening soft shadows
 // ---------------------------------------------------------------------------------------------------------------
@@ -1048,8 +1302,8 @@ export function fitShadow(lights, center) {
 
 export const LENS_DEFAULTS = {
   // depth of field. band / ramp = fractions of the height of a 16:9 frame (post.bandScale converts them for another
-  // shape); maxBlur = radius in px for a 1080 px short side
-  focusBand: 0.26, ramp: 0.34, maxBlur: 14, nearGain: 1.6, farGain: 1.0, depthWeight: 0.8, taps: 40, highlightBoost: 0.35,
+  // shape); maxBlur = radius in px for a 1080 px short side; depthScale overrides pitch-coupled uKD for low-angle cinema shots
+  focusBand: 0.26, ramp: 0.34, maxBlur: 14, nearGain: 1.6, farGain: 1.0, depthWeight: 0.8, depthScale: null, taps: 40, highlightBoost: 0.35,
   // light falloff across the frame (warmer, brighter toward the key side), as a fraction at the frame edge
   falloff: 0.12, falloffTint: 0.07,
   // silhouette depth line: a thin darker line where a card stands in front of something further away
@@ -1316,7 +1570,7 @@ export class PaperPost {
     const fovY = THREE.MathUtils.degToRad(camera.fov);
     camera.getWorldDirection(this._fwd);
     const pitch = Math.max(0.05, Math.asin(Math.min(0.999, -this._fwd.y)));
-    u.uKD.value = Math.min(9, 1 / (fovY * (Math.cos(pitch) / Math.sin(pitch))));
+    u.uKD.value = o.depthScale != null ? o.depthScale : Math.min(9, 1 / (fovY * (Math.cos(pitch) / Math.sin(pitch))));
     u.uNear.value = camera.near; u.uFar.value = camera.far;
     u.uDof.value.set(THREE.MathUtils.clamp(p.y * 0.5 + 0.5, 0.1, 0.9), fz, o.focusBand * bs, Math.max(0.02, o.ramp * bs));
     u.uDof2.value.set(o.maxBlur * k, o.nearGain, o.farGain, o.depthWeight);

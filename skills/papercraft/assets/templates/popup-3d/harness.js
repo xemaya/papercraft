@@ -14,7 +14,7 @@
 // and map "papercraft/" in your page's import map to the folder that holds lib/ (the template's index.html maps it to ../../).
 import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
-import { paperTextures, paperMaterial, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from 'papercraft/lib/paperkit-3d.js';
+import { paperTextures, paperMaterial, vellumMaterial, vellumShadowBox, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from 'papercraft/lib/paperkit-3d.js';
 import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from 'papercraft/lib/paper-sound.js';
 import { windSway } from 'papercraft/lib/paper-motion.js';
 
@@ -422,12 +422,12 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
    * walking lens eases round it when it hides the hero (default: constructions yes; cards and crosses, the trees,
    * bushes and props, no). Returns the hinge handle.
    */
-  function popup(pts, paint, { x = 0, z = 0, yaw = null, cross = false, second = null, angle = 90, sway = 0, scale = 1, node = null, height = 0, edge = 0.08, self = false, parent = null, order = null, solid = 0, level = false, wx = x, wz = z, base = 0, effects = null, holes = null, res = 1, materials = null, sight = null } = {}) {
+  function popup(pts, paint, { x = 0, z = 0, yaw = null, cross = false, second = null, angle = 90, sway = 0, scale = 1, node = null, height = 0, edge = 0.08, self = false, parent = null, order = null, solid = 0, level = false, wx = x, wz = z, base = 0, effects = null, holes = null, res = 1, materials = null, sight = null, deckle = false, risograph = false, reliefScale = 1.15 } = {}) {
     const box = pts ? P2.bbox(pts) : { h: height };
     // pieces the lens blurs (the far rows, the big near cards) print flat and coarse: the build is ~2x faster and nothing
     // visible changes; a roaming camera (?walk, ?roam) prints everything fully
     const sharp = effects ?? (parent || flags.TEST || flags.ROAM || sharpAt(x, z) ? 1 : 0);
-    const opts = { paint, paper, seed: seedN++, thickness: 0.08, edgeWidth: edge / scale, pxPerUnit: (sharp ? 40 : 28) * res / scale, effects: sharp, materials };
+    const opts = { paint, paper, seed: seedN++, thickness: 0.08, edgeWidth: edge / scale, pxPerUnit: (sharp ? 40 : 28) * res / scale, effects: sharp, materials, deckle, risograph, reliefScale };
     const kind = cross === true ? 'full' : cross || null;
     if (kind && !CROSS[kind]) throw new Error(`popup: cross must be true, 'full', 'half', 'half-front' or 'quarter' (got ${cross})`);
     if (yaw === null) yaw = node || parent ? 0 : autoYaw(x, z, kind, angle);
@@ -466,19 +466,34 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     }
     return stack(x, z, layers, o);
   }
-  /** printed(pts, paint, { res, cross, holes }): print once, stamp many (popup's `materials`): the print of a card cut
-   *  to pts, at full quality (res as popup's). cross: true for a print that crosses will use (both faces printed). */
-  const printed = (pts, paint, { res = 1, cross = false, holes = null } = {}) =>
-    makeCard(pts, { paint, paper, seed: seedN++, thickness: 0.08, edgeWidth: 0.08, pxPerUnit: 40 * res, effects: 1, back: cross ? 'mirror' : 'kraft', holes }).material;
+  /** printed(pts, paint, { res, cross, holes, deckle, risograph, reliefScale }): print once, stamp many (popup's `materials`). */
+  const printed = (pts, paint, { res = 1, cross = false, holes = null, deckle = false, risograph = false, reliefScale = 1.15 } = {}) =>
+    makeCard(pts, { paint, paper, seed: seedN++, thickness: 0.08, edgeWidth: 0.08, pxPerUnit: 40 * res, effects: 1, back: cross ? 'mirror' : 'kraft', holes, deckle, risograph, reliefScale }).material;
   /** Settings for a card you make yourself (layeredCard, a construction) so it prints like popup's own (res as popup's). */
   const cardOpts = (x, z, scale = 1, parent = null, res = 1) => { const sharp = parent || flags.TEST || flags.ROAM || sharpAt(x, z) ? 1 : 0; return { paper, thickness: 0.08, edgeWidth: 0.08 / scale, pxPerUnit: (sharp ? 40 : 28) * res / scale, effects: sharp, seed: seedN++ * 31 }; };
   /** A practical light (lamp, lit door, brazier): a warm pool at dusk and night, k = relative power. */
   const lamp = (x, y, z, k = 1, dist = 10) => lamps.push([x, y, z, k, dist]);
-  /** A group whose printed panes glow (P.glow): dim by day, lit at dusk and night. */
+  /** A group whose printed panes glow (P.glow / vellum): dim by day, lit at dusk and night. */
   const glowing = (group) => { glowers.push(group); group.traverse((o) => o.userData.setGlow?.(0.35)); };
+  /**
+   * vellumBox({ x, z, yaw, scale, order, level, lampPower, lampDist, ...boxOpts }): place a folding multi-layer
+   * cutout + translucent vellum shadow-box sculpture on a hinge, wired automatically into H.glowing() and H.lamp().
+   */
+  function vellumBox({ x = 0, z = 0, yaw = null, scale = 1, order = null, level = true, parent = null, solid = 0, res = 1.25, lampPower = 1.1, lampDist = 9, ...boxOpts } = {}) {
+    const y0 = yaw ?? (parent ? 0 : autoYaw(x, z, null));
+    const node = vellumShadowBox({ paper, seed: seedN++ * 37, pxPerUnit: 48 * res, ...boxOpts });
+    const bh = (boxOpts.h ?? node.userData.bounds?.h ?? 3);
+    const h = popup(null, null, { node, height: bh, x, z, yaw: y0, scale, order, level, parent, solid });
+    glowing(h.group);
+    if (lampPower > 0 && !parent) {
+      const dMid = ((boxOpts.depth ?? 0.95) * 0.45) * scale;
+      lamp(x - Math.sin(y0) * dMid, bh * 0.52 * scale, z - Math.cos(y0) * dMid, lampPower, lampDist);
+    }
+    return h;
+  }
 
-  const H = { THREE, P2, flags, renderer, scene, camera, paper, view, target, walk, hinges, spots, bounds, frame, heroHeight, groundAt, stack, dome,
-    printGround, popup, printed, cardOpts, inFrame, inReach, walkArea, sharpAt, lamp, glowing, hero: null, heroStride: null, stepHooks: [], onStep: (fn) => H.stepHooks.push(fn), restartHooks: [], onRestart: (fn) => H.restartHooks.push(fn), heroTurn: 'yaw',
+  const H = { THREE, P2, vellumMaterial, vellumShadowBox, flags, renderer, scene, camera, paper, view, target, walk, hinges, spots, bounds, frame, heroHeight, groundAt, stack, dome,
+    printGround, popup, printed, vellumBox, cardOpts, inFrame, inReach, walkArea, sharpAt, lamp, glowing, hero: null, heroStride: null, stepHooks: [], onStep: (fn) => H.stepHooks.push(fn), restartHooks: [], onRestart: (fn) => H.restartHooks.push(fn), heroTurn: 'yaw',
     setHero: (h, { stride = null, turn = 'yaw', step = null, surface = null, steps = true } = {}) => { H.hero = h; H.heroStride = stride; H.heroTurn = turn; H.heroStep = step || heroHeight / 3; H.heroSurface = surface; H.heroSteps = steps; },
     cameraController: null, setCameraController: (fn) => { H.cameraController = fn; },
     musicRenderer: null, setMusicRenderer: (fn) => { H.musicRenderer = fn; },

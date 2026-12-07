@@ -7,6 +7,7 @@ const P2 = await import(new URL('paperkit-2d.js', LIB));
 const PM = await import(new URL('paper-motion.js', LIB));
 const PS = await import(new URL('paper-sound.js', LIB));
 const PMU = await import(new URL('paper-music.js', LIB));
+const PC = await import(new URL('paper-cinema.js', LIB));
 
 let passed = 0;
 function test(name, fn) {
@@ -318,5 +319,449 @@ test('synthFeltPiano generates clean, warm, click-free notes', () => {
     assert.ok(warmPct >= 88, `midi ${midi} <2.5kHz was ${warmPct.toFixed(1)}%`);
   }
 });
+
+console.log('=== 5. paper-cinema.js ===');
+test('resolveShotPreset scales with heroHeight and switches low angles to pure optical DOF', () => {
+  const est = PC.resolveShotPreset('establishing', {}, 3.6);
+  assert.equal(est.pitchDeg, 46);
+  assert.ok(Math.abs(est.dist - 13.5 * 3.6) < 1e-6);
+  assert.equal(est.lens.depthWeight, 0.8);
+  assert.equal(est.lens.depthScale, null);
+
+  const low = PC.resolveShotPreset('lowHero', {}, 4.0);
+  assert.equal(low.pitchDeg, 5);
+  assert.ok(Math.abs(low.dist - 4.4 * 4.0) < 1e-6);
+  assert.equal(low.lens.depthWeight, 1.0);
+  assert.ok(low.lens.depthScale >= 3.0);
+
+  const customLow = PC.resolveShotPreset('establishing', { pitchDeg: 10 }, 3.6);
+  assert.ok(customLow.lens.depthWeight > 0.98, `expected auto depthWeight -> 1 at 10 deg, got ${customLow.lens.depthWeight}`);
+  assert.ok(customLow.lens.depthScale > 2.8);
+});
+
+test('dollyZoomDist preserves exact apparent subject screen height across FOV sweeps', () => {
+  const anchorDist = 18, fov0 = 18, subjectH = 3.6;
+  const apparent0 = subjectH / (2 * anchorDist * Math.tan((fov0 * Math.PI) / 360));
+  for (const fov of [14, 22, 28, 36, 45]) {
+    const d = PC.dollyZoomDist(anchorDist, fov0, fov);
+    const apparent = subjectH / (2 * d * Math.tan((fov * Math.PI) / 360));
+    assert.ok(Math.abs(apparent - apparent0) < 1e-12, `fov=${fov} apparent mismatch`);
+  }
+});
+
+test('opticalFocusLerp interpolates log-depth geometrically and supports C2 focusPull overshoot', () => {
+  const cam = [0, 2, 20];
+  const nearPt = [0, 2, 16]; // dA = 4
+  const farPt = [0, 2, -16]; // dB = 36 -> geometric mean sqrt(4 * 36) = 12 -> z = 20 - 12 = 8
+  const mid = PC.opticalFocusLerp(cam, nearPt, farPt, 0.5, { ease: 'linear' });
+  assert.ok(Math.abs(mid[2] - 8) < 1e-9, `expected log-depth midpoint z=8, got ${mid[2]}`);
+
+  // C2 focusPull curve overshoots at u=0.72 and settles to exact target at u=1.0
+  const peak = PC.opticalFocusLerp(cam, nearPt, farPt, 0.72, { ease: 'focusPull', overshoot: 0.05 });
+  const dPeak = Math.hypot(peak[0] - cam[0], peak[1] - cam[1], peak[2] - cam[2]);
+  assert.ok(dPeak > 36.1, `expected slight optical focus overshoot past 36, got ${dPeak}`);
+  const settled = PC.opticalFocusLerp(cam, nearPt, farPt, 1.0, { ease: 'focusPull', overshoot: 0.05 });
+  assert.ok(Math.abs(settled[2] - (-16)) < 1e-9);
+});
+
+test('createCinema sequences multi-shot cuts, glides, rackFocus and continuity checks', () => {
+  const cinema = PC.createCinema({
+    heroHeight: 3.6,
+    shots: [
+      { id: 'est', duration: 3.0, preset: 'establishing', target: [0, 2, 0], move: { kind: 'orbit', deltaDeg: 16 } },
+      {
+        id: 'ots', duration: 3.5, preset: 'ots', target: [0, 2.4, 0], azimDeg: -18,
+        focus: [
+          { at: 0, target: [-1.2, 1.8, 7], focusBand: 0.14 },
+          { at: 0.8, to: [0, 2.4, 0], duration: 0.9, overshoot: 0.03 },
+          { at: 2.1, to: [0, 5.5, -9], duration: 0.9, focusBand: 0.22 },
+        ],
+      },
+      { id: 'hero', duration: 2.5, preset: 'lowHero', transition: { type: 'glide', duration: 0.8 }, target: [0, 5.5, -9], move: { kind: 'dollyZoom', fovFrom: 20, fovTo: 32 } },
+    ],
+  });
+  assert.equal(cinema.duration, 9.0);
+  assert.deepEqual(cinema.cuts, [3]);
+  const cont = cinema.checkContinuity({ fps: 60 });
+  assert.equal(cont.ok, true, JSON.stringify(cont.issues));
+
+  const fEarly = cinema.evaluate(3.2).focus;
+  const fMid = cinema.evaluate(4.9).focus;
+  const fLate = cinema.evaluate(6.3).focus;
+  assert.ok(Math.abs(fEarly[2] - 7) < 1e-6);
+  assert.ok(Math.abs(fMid[2] - 0) < 1e-6);
+  assert.ok(Math.abs(fLate[2] - (-9)) < 1e-6);
+
+  cinema.rackFocus({ at: 1.5, from: [0, 2, 12], to: [0, 2, -25], duration: 0.001 });
+  const broken = cinema.checkContinuity({ fps: 60 });
+  assert.equal(broken.ok, false);
+  assert.ok(broken.issues.some((x) => x.kind === 'focus'));
+});
+
+test('cycloramaArcLayout produces valid outlines with seamless crease heights and inward normals', () => {
+  const layout = PC.cycloramaArcLayout({
+    center: [0, -2], radius: 34, arcDeg: 190, facingDeg: 0, segments: 9, height: 26, overlap: 0.2, profile: 'mountains', seed: 19,
+  });
+  assert.equal(layout.panels.length, 9);
+  for (let i = 0; i < layout.panels.length; i++) {
+    const p = layout.panels[i];
+    const v = P2.validateOutline(p.pts);
+    assert.equal(v.ok, true, `panel ${i} invalid: ${v.issues.join('; ')}`);
+    const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
+    const toCx = layout.center[0] - p.x, toCz = layout.center[1] - p.z;
+    const dot = (nx * toCx + nz * toCz) / Math.hypot(toCx, toCz);
+    assert.ok(dot > 0.999, `panel ${i} normal does not face stage center (dot=${dot})`);
+    if (i > 0) {
+      const prevRightTopY = layout.panels[i - 1].pts[2][1];
+      const curLeftTopY = p.pts[p.pts.length - 1][1];
+      assert.ok(Math.abs(prevRightTopY - curLeftTopY) < 1e-9, `crease step between panel ${i - 1} and ${i}`);
+    }
+  }
+});
+
+test('createCyclorama (accordion & curved) and createCinema attach cleanly to a 3D Harness interface', () => {
+  class Vec3 {
+    constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+    set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+    copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+    subVectors(a, b) { this.x = a.x - b.x; this.y = a.y - b.y; this.z = a.z - b.z; return this; }
+    crossVectors(a, b) { this.x = a.y * b.z - a.z * b.y; this.y = a.z * b.x - a.x * b.z; this.z = a.x * b.y - a.y * b.x; return this; }
+    normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+    applyAxisAngle() { return this; }
+    distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+  }
+  class BufGeo {
+    constructor() { this.attrs = {}; this.groups = []; }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    setIndex(idx) { this.index = idx; }
+    clearGroups() { this.groups = []; }
+    addGroup(start, count, matIdx) { this.groups.push({ start, count, matIdx }); }
+    translate() { return this; }
+  }
+  class Mesh {
+    constructor(geo, mat) { this.isMesh = true; this.geometry = geo; this.material = mat; this.userData = {}; }
+    traverse(fn) { fn(this); }
+  }
+  let controller = null;
+  const cues = [], popups = [], glowed = [];
+  const mockH = {
+    heroHeight: 3.6,
+    bounds: { x0: -48, x1: 48, z0: -48, z1: 40 },
+    THREE: { Vector3: Vec3, BufferGeometry: BufGeo, Float32BufferAttribute: function (a, s) { this.array = a; this.itemSize = s; }, Mesh },
+    popup(pts, paint, opts = {}) {
+      const m = opts.node || new Mesh({ type: 'ExtrudeGeometry' }, []);
+      const group = { position: new Vec3(opts.x || 0, 0, opts.z || 0), userData: {}, traverse(fn) { fn(group); if (m.traverse) m.traverse(fn); } };
+      const h = { group, pts, paint, opts };
+      popups.push(h);
+      return h;
+    },
+    printed() { return ['front', 'side', 'back']; },
+    glowing(g) { glowed.push(g); },
+    cue(t, fn) { cues.push({ t, fn }); },
+    fold() {},
+    setCameraController(fn) { controller = fn; },
+  };
+
+  const cycAcc = PC.createCyclorama(mockH, { preset: 'harbour', mode: 'accordion', segments: 7, wings: { pairs: 1 } });
+  // sky (7) + farHorizon (7) + midRelief (max(5, 7-2) = 5) + 1 pair wings (2) = 21 hinged pieces
+  assert.equal(cycAcc.handles.length, 21);
+  assert.ok(glowed.length >= 14, 'sky and harbour horizon panels register glowing masks');
+
+  const prevCount = popups.length;
+  const cycCurved = PC.createCyclorama(mockH, { preset: 'alpine', mode: 'curved', wings: false });
+  assert.equal(cycCurved.handles.length, 3);
+  assert.equal(popups.length - prevCount, 3);
+  const skyMesh = cycCurved.handles[0].opts.node;
+  assert.equal(skyMesh.castShadow, false, 'outer sky sweep must not block low directional key light');
+  assert.equal(skyMesh.geometry.groups.length, 3, 'curved cardstock geometry has front, side-core and kraft-back groups');
+
+  let entered = 0;
+  PC.createCinema(mockH, {
+    shots: [
+      { id: 's1', duration: 2.0, preset: 'establishing', target: [0, 2, 0], onEnter: () => { entered++; } },
+      { id: 's2', duration: 2.0, preset: 'ecu', target: [0, 2.5, 4], focus: [0, 2.5, 5], rollDeg: 4 },
+    ],
+  });
+  assert.ok(typeof controller === 'function');
+  assert.equal(cues.length, 1);
+  cues[0].fn(0);
+  assert.equal(entered, 1);
+
+  const cam = { fov: 26, near: 5, position: new Vec3(), up: new Vec3(0, 1, 0), lookAt() {}, updateProjectionMatrix() { this.updated = true; } };
+  const post = { o: {}, focus: new Vec3() };
+  const ctx = {
+    camera: cam, target: new Vec3(), post, lights: {}, fitShadow() {},
+    view: { closer: 1.33 }, frame: { aspect: 9 / 16 }, shadowAt: new Vec3(),
+    setFocus(x, y, z) { post.focus.set(x, y, z); },
+  };
+  controller(2.5, 1 / 60, ctx);
+  assert.equal(cam.updated, true);
+  assert.ok(cam.near < 5, `ECU shot lowers near plane to avoid clipping foreground bokeh cards (got ${cam.near})`);
+  assert.equal(post.o.depthWeight, 1.0);
+  assert.ok(post.o.depthScale >= 4.5);
+  assert.equal(post.focus.z, 5);
+});
+
+console.log('=== 6. micro-craft (deckle, emboss/deboss normals, risograph, vellumShadowBox) ===');
+test('deckleOutline / shape.deckle produces fibrous outlines without self-intersections while preserving fold lines', () => {
+  const rect = P2.shape.rect(2.4, 3.6);
+  const deckled = P2.shape.deckle(rect, 42, { amp: 0.035, fine: 0.012, tufts: 0.4, keepBase: true });
+  assert.ok(deckled.length > 40, `expected subdivided fibrous outline, got ${deckled.length} pts`);
+  const vr = P2.validateOutline(deckled);
+  assert.equal(vr.ok, true, `deckled rect invalid: ${vr.issues.join('; ')}`);
+
+  // Bottom hinge line (-1.2, 0) -> (1.2, 0) must stay flat on y=0 (first two vertices un-subdivided on base)
+  assert.equal(deckled[0][0], -1.2);
+  assert.equal(deckled[0][1], 0);
+  assert.equal(deckled[1][0], 1.2);
+  assert.equal(deckled[1][1], 0);
+
+  // Non-base edges must deviate organically from x = +-1.2 and y = 3.6
+  const rightSideDev = deckled.filter(([, y]) => y > 0.3 && y < 3.3).some(([x]) => Math.abs(Math.abs(x) - 1.2) > 0.005);
+  assert.equal(rightSideDev, true, 'expected torn fibrous deviation on cut sides');
+
+  // Acute & concave silhouettes (keeper-like coat + star spire) must never self-intersect
+  const concave = [[-0.9, 0], [0.9, 0], [0.55, 1.8], [0.95, 2.1], [0, 3.6], [-0.95, 2.1], [-0.55, 1.8]];
+  for (let s = 1; s <= 12; s++) {
+    const dc = P2.deckleOutline(concave, s * 17, { amp: 0.03, fine: 0.01 });
+    const vc = P2.validateOutline(dc);
+    assert.equal(vc.ok, true, `seed ${s} concave deckle self-intersected: ${vc.issues.join('; ')}`);
+  }
+});
+
+test('heightToNormalRGBA encodes accurate emboss/deboss 3D slope normals and calenders paper fibre inside dies', () => {
+  const w = 33, h = 33, cx = 16, cy = 16;
+  const embossH = new Float32Array(w * h);
+  const debossH = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const r = Math.hypot(x - cx, y - cy);
+      const dome = Math.max(0, 1 - r / 9);
+      embossH[y * w + x] = dome;
+      debossH[y * w + x] = -dome;
+    }
+  }
+  const nEmb = P2.heightToNormalRGBA(embossH, w, h, { strength: 3.5 });
+  const nDeb = P2.heightToNormalRGBA(debossH, w, h, { strength: 3.5 });
+  const pxAt = (arr, x, y) => { const p = (y * w + x) * 4; return [arr[p], arr[p + 1], arr[p + 2], arr[p + 3]]; };
+
+  // Flat exterior corner -> neutral tangent normal (128, 128, 255, 255)
+  assert.deepEqual(pxAt(nEmb, 1, 1), [128, 128, 255, 255]);
+
+  // Raised emboss dome: left slope faces -X (R < 115), right slope faces +X (R > 140),
+  // upper canvas slope (y < cy, top of standing card) faces +Y upward (G > 140), lower slope faces -Y (G < 115)
+  assert.ok(pxAt(nEmb, cx - 4, cy)[0] < 115, `emboss left slope R=${pxAt(nEmb, cx - 4, cy)[0]}`);
+  assert.ok(pxAt(nEmb, cx + 4, cy)[0] > 140, `emboss right slope R=${pxAt(nEmb, cx + 4, cy)[0]}`);
+  assert.ok(pxAt(nEmb, cx, cy - 4)[1] > 140, `emboss upper slope G=${pxAt(nEmb, cx, cy - 4)[1]}`);
+  assert.ok(pxAt(nEmb, cx, cy + 4)[1] < 115, `emboss lower slope G=${pxAt(nEmb, cx, cy + 4)[1]}`);
+
+  // Sunken deboss trench: exact inverse slope directions
+  assert.ok(pxAt(nDeb, cx - 4, cy)[0] > 140, `deboss left inner wall R=${pxAt(nDeb, cx - 4, cy)[0]}`);
+  assert.ok(pxAt(nDeb, cx + 4, cy)[0] < 115, `deboss right inner wall R=${pxAt(nDeb, cx + 4, cy)[0]}`);
+  assert.ok(pxAt(nDeb, cx, cy - 4)[1] < 115, `deboss upper inner wall G=${pxAt(nDeb, cx, cy - 4)[1]}`);
+  assert.ok(pxAt(nDeb, cx, cy + 4)[1] > 140, `deboss lower catch-lip G=${pxAt(nDeb, cx, cy + 4)[1]}`);
+
+  // Whiteout paper-fibre normal blending + pressed-die calendering dampening (period-4 fibre ridges sampled on slopes x=5 vs x=25)
+  const sw = 16, sh = 16, sheet = new Uint8ClampedArray(sw * sh * 4);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+    const p = (y * sw + x) * 4, v = (x & 2) === 0 ? 230 : 212;
+    sheet[p] = sheet[p + 1] = sheet[p + 2] = v; sheet[p + 3] = 255;
+  }
+  const flatPressed = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) flatPressed[y * w + x] = x > 18 ? -1 : 0;
+  const nBlended = P2.heightToNormalRGBA(flatPressed, w, h, { strength: 3.0, sheetRGBA: sheet, sheetW: sw, sheetH: sh, fibreStrength: 1.4, calender: 0.45 });
+  const unpressedTilt = Math.abs(pxAt(nBlended, 5, 8)[0] - 128);
+  const calenderedTilt = Math.abs(pxAt(nBlended, 25, 8)[0] - 128);
+  assert.ok(unpressedTilt > 20, `unpressed stock keeps crisp fibre normals (${unpressedTilt})`);
+  assert.ok(calenderedTilt < unpressedTilt * 0.72, `pressed die calenders fibre grain (${calenderedTilt} vs ${unpressedTilt})`);
+});
+
+test('applyRisographRGBA preserves clean blank stock, screens midtones into halftone dots, and shifts colour plates', () => {
+  const w = 48, h = 48, data = new Uint8ClampedArray(w * h * 4);
+  const [pr, pg, pb] = P2.toRGB('#f3ead9');
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      if (x < 14) {
+        data[p] = pr; data[p + 1] = pg; data[p + 2] = pb; data[p + 3] = 255;
+      } else if (x < 34) {
+        data[p] = 132; data[p + 1] = 144; data[p + 2] = 128; data[p + 3] = 255;
+      } else {
+        data[p] = 0; data[p + 1] = 0; data[p + 2] = 0; data[p + 3] = 0;
+      }
+    }
+  }
+  P2.applyRisographRGBA(data, w, h, { dotPx: 4.0, angleDeg: 18, misregPx: [2, -1], strength: 0.65, grain: 0.15, paperColor: '#f3ead9', seed: 31 });
+
+  for (let y = 4; y < h - 4; y++) {
+    const p = (y * w + 4) * 4;
+    assert.equal(data[p], pr);
+    assert.equal(data[p + 1], pg);
+    assert.equal(data[p + 2], pb);
+  }
+  assert.equal(data[(20 * w + 42) * 4 + 3], 0);
+  let sum = 0, sum2 = 0, cnt = 0;
+  for (let y = 8; y < h - 8; y++) {
+    for (let x = 18; x < 30; x++) {
+      const v = data[(y * w + x) * 4];
+      sum += v; sum2 += v * v; cnt++;
+    }
+  }
+  const mean = sum / cnt, std = Math.sqrt(Math.max(0, sum2 / cnt - mean * mean));
+  assert.ok(std > 10, `expected Risograph halftone dot contrast in midtones, got std=${std.toFixed(2)}`);
+  const fringeP = (24 * w + 15) * 4;
+  assert.ok(data[fringeP] !== data[fringeP + 1], 'expected warm/cool plate misregistration separation along graphic edge');
+});
+
+await (async () => {
+  const mod = await import('node:module');
+  if (typeof mod.registerHooks !== 'function') return;
+  mod.registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'three') return { url: 'virtual:///three-stub.mjs', shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
+      if (url === 'virtual:///three-stub.mjs') {
+        return {
+          format: 'module',
+          shortCircuit: true,
+          source: `
+            export const FrontSide = 0, DoubleSide = 2, SRGBColorSpace = 'srgb', RepeatWrapping = 1000;
+            export const BasicShadowMap = 0, NoToneMapping = 0, HalfFloatType = 1016, LinearSRGBColorSpace = 'srgb-linear', RGBADepthPacking = 3201;
+            export const ShaderChunk = {
+              lights_fragment_begin: 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadows[ i ].shadowMapSize, directionalLightShadows[ i ].shadowIntensity, directionalLightShadows[ i ].shadowBias, directionalLightShadows[ i ].shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;',
+              shadowmap_pars_fragment: '#ifdef USE_SHADOWMAP\\nfloat getShadow( sampler2D shadowMap ) { float depth = texture2D( shadowMap, shadowCoord.xy ).r; return 1.0; }\\n#endif'
+            };
+            export const MathUtils = { degToRad: (d) => d * Math.PI / 180, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), lerp: (a, b, t) => a + (b - a) * t };
+            export class Vector2 { constructor(x=0,y=0){this.x=x;this.y=y;} set(x,y){this.x=x;this.y=y;return this;} copy(v){this.x=v.x;this.y=v.y;return this;} }
+            export class Vector3 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} set(x,y,z){this.x=x;this.y=y;this.z=z;return this;} copy(v){this.x=v.x;this.y=v.y;this.z=v.z;return this;} normalize(){return this;} addScaledVector(){return this;} }
+            export class Vector4 { constructor(x=0,y=0,z=0,w=0){this.x=x;this.y=y;this.z=z;this.w=w;} set(x,y,z,w){this.x=x;this.y=y;this.z=z;this.w=w;return this;} }
+            export class Matrix4 { constructor(){this.elements=new Float32Array(16);} copy(){return this;} clone(){return new Matrix4();} invert(){return this;} }
+            export class Color { constructor(c='#ffffff'){this.hex=c;this.r=1;this.g=1;this.b=1;} set(c){this.hex=c;return this;} setRGB(r,g,b){this.r=r;this.g=g;this.b=b;return this;} copy(c){this.hex=c.hex;this.r=c.r;this.g=c.g;this.b=c.b;return this;} multiplyScalar(k){this.r*=k;this.g*=k;this.b*=k;return this;} convertLinearToSRGB(){return this;} }
+            export class CanvasTexture { constructor(image){this.image=image;this.repeat=new Vector2(1,1);this.offset=new Vector2(0,0);this.anisotropy=4;} clone(){return new CanvasTexture(this.image);} }
+            export class Shape { constructor(pts=[]){this.pts=pts;this.holes=[];} getPoints(){return this.pts;} }
+            export class Path { constructor(pts=[]){this.pts=pts;} }
+            export class ExtrudeGeometry {
+              constructor(shape, opts={}){ this.shape=shape; this.opts=opts; this.groups=[{start:0,count:12,materialIndex:0},{start:12,count:18,materialIndex:1}]; }
+              translate(){return this;} clearGroups(){this.groups=[];} addGroup(s,c,m){this.groups.push({start:s,count:c,materialIndex:m});}
+            }
+            export class PlaneGeometry { constructor(w,h){this.w=w;this.h=h;} dispose(){} }
+            export class MeshLambertMaterial {
+              constructor(o={}){ Object.assign(this, o); this.color=new Color(o.color||'#ffffff'); this.emissive=new Color(o.emissive||'#000000'); this.emissiveIntensity=o.emissiveIntensity??1; this.normalScale=new Vector2(1,1); this.userData={}; }
+              clone(){ return new MeshLambertMaterial(this); }
+            }
+            export class Object3D {
+              constructor(){ this.position=new Vector3(); this.rotation=new Vector3(); this.scale=new Vector3(1,1,1); this.children=[]; this.userData={}; this.visible=true; }
+              add(...oo){ for(const o of oo){ o.parent=this; this.children.push(o); } return this; }
+              traverse(fn){ fn(this); for(const c of this.children) c.traverse?.(fn); }
+            }
+            export class Group extends Object3D {}
+            export class Mesh extends Object3D { constructor(g,m){ super(); this.isMesh=true; this.geometry=g; this.material=m; } }
+          `,
+        };
+      }
+      return nextLoad(url, context);
+    },
+  });
+
+  globalThis.Path2D = class Path2D { moveTo(){} lineTo(){} arc(){} ellipse(){} rect(){} closePath(){} };
+  const makeMockCanvas = (w = 64, h = 64) => {
+    const buf = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < buf.length; i += 4) { buf[i] = 235; buf[i + 1] = 222; buf[i + 2] = 198; buf[i + 3] = 255; }
+    const ctx = {
+      width: w, height: h, fillStyle: '#efe6d2', strokeStyle: '#000', globalAlpha: 1, globalCompositeOperation: 'source-over',
+      shadowColor: '', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, lineWidth: 1, lineCap: 'round', lineJoin: 'round',
+      save(){}, restore(){}, setTransform(){}, translate(){}, rotate(){}, scale(){}, clearRect(){},
+      beginPath(){}, moveTo(){}, lineTo(){}, arc(){}, ellipse(){}, quadraticCurveTo(){}, bezierCurveTo(){}, rect(){}, roundRect(){}, closePath(){},
+      clip(){}, fill(){}, stroke(){}, fillRect(){}, strokeRect(){}, setLineDash(){}, drawImage(){},
+      createLinearGradient(){ return { addColorStop(){} }; },
+      createRadialGradient(){ return { addColorStop(){} }; },
+      createPattern(){ return {}; },
+      createImageData(iw, ih){ return { width: iw, height: ih, data: new Uint8ClampedArray(iw * ih * 4) }; },
+      getImageData(x, y, iw, ih){
+        if (iw === w && ih === h) return { width: iw, height: ih, data: buf };
+        const sub = new Uint8ClampedArray(iw * ih * 4);
+        for (let i = 0; i < sub.length; i += 4) { sub[i] = 230; sub[i + 1] = 215; sub[i + 2] = 190; sub[i + 3] = 255; }
+        return { width: iw, height: ih, data: sub };
+      },
+      putImageData(img){ if (img.data.length === buf.length) buf.set(img.data); },
+    };
+    return {
+      _buf: buf,
+      get width(){ return w; }, set width(nw){ w = nw; },
+      get height(){ return h; }, set height(nh){ h = nh; },
+      getContext(){ return ctx; },
+    };
+  };
+  globalThis.document = { createElement: () => makeMockCanvas(64, 64) };
+
+  const P3 = await import(new URL('paperkit-3d.js', LIB));
+
+  test('paperkit-3d makeCard binds relief normalMap, deckle outline & risograph, and vellumShadowBox folds flat cleanly', () => {
+    const mockPaper = {
+      sheet: makeMockCanvas(64, 64),
+      map: { anisotropy: 4 },
+      normalMap: { isSharedPaperNormal: true },
+    };
+
+    const card = P3.makeCard(P2.shape.rect(2.0, 3.0), {
+      paper: mockPaper,
+      deckle: { amp: 0.02, fine: 0.006 },
+      risograph: { dotPx: 3.0 },
+      paint: (P) => {
+        P.fill('#d89c3c');
+        P.deboss((rg) => { rg.moveTo(0, 0.5); rg.lineTo(0, 2.5); rg.stroke(); }, { depth: 0.85 });
+        P.emboss((rg) => { rg.arc(0, 1.8, 0.2, 0, Math.PI * 2); rg.fill(); }, { color: '#e5b74e', depth: 0.9 });
+      },
+    });
+    assert.equal(card.userData.card.hasRelief, true, 'card records baked 3D relief normal map');
+    assert.equal(card.userData.card.deckle, true, 'card records deckle outline');
+    assert.equal(card.userData.card.risograph, true, 'card records risograph pass');
+    assert.ok(card.userData.card.outline.length > 20, 'deckled card geometry is subdivided');
+    assert.notEqual(card.material[0].normalMap, mockPaper.normalMap, 'front face binds dedicated relief normalMap instead of shared flat sheet normalMap');
+
+    const vMat = P3.vellumMaterial({ opacity: 0.84, translucency: 0.98, transTint: '#ffd088' });
+    assert.equal(vMat.transparent, true);
+    assert.equal(vMat.depthWrite, true, 'vellumMaterial must write depth so PaperPost DoF does not punch through');
+    assert.equal(vMat.customProgramCacheKey(), 'papercraft-vellum');
+    const mockShader = { uniforms: {}, fragmentShader: '#include <lights_lambert_pars_fragment>\n#include <lights_fragment_begin>' };
+    vMat.onBeforeCompile(mockShader);
+    assert.ok(mockShader.uniforms.uVellumTrans.value === 0.98);
+    assert.ok(mockShader.fragmentShader.includes('uVellumRim'));
+
+    const box = P3.vellumShadowBox({
+      w: 2.0, h: 2.8, depth: 0.9, paper: mockPaper, casing: true, hood: true,
+      layers: [
+        { kind: 'cutout' },
+        { kind: 'vellum', opacity: 0.85, glow: 0.5 },
+        { kind: 'hybrid', holes: [P2.shape.rect(0.8, 1.2).map(([x, y]) => [x, y + 0.6])] },
+        { kind: 'cutout', deckle: true, holes: [P2.shape.rect(1.1, 1.6).map(([x, y]) => [x, y + 0.4])] },
+      ],
+    });
+    const planes = box.userData.planes;
+    assert.equal(planes.length, 4);
+
+    box.userData.follow(1);
+    assert.ok(Math.abs(planes[0].node.position.z - (-0.9)) < 1e-6);
+    assert.ok(Math.abs(planes[3].node.position.z - 0) < 1e-6);
+
+    box.userData.follow(0);
+    for (let i = 1; i < planes.length; i++) {
+      const dz = planes[i].node.position.z - planes[i - 1].node.position.z;
+      assert.ok(dz > 0.06 && dz < 0.12, `folded stack spacing must prevent coplanar z-fighting (dz=${dz})`);
+    }
+
+    let vellumMeshes = 0;
+    box.userData.setGlow(1.4);
+    box.traverse((o) => {
+      if (o.userData?.vellum) {
+        vellumMeshes++;
+        assert.ok(o.material.emissiveIntensity > 1.3, `vellum pane glow updated (${o.material.emissiveIntensity})`);
+      }
+    });
+    assert.equal(vellumMeshes, 2, 'expected 1 standalone vellum sheet + 1 hybrid laminated vellum sheet');
+  });
+})();
 
 console.log(`\nALL ${passed} UNIT TESTS PASSED!`);
