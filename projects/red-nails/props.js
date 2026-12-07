@@ -73,9 +73,13 @@ export function createMissingPosterPole(H, { x = 6, z = -0.8, seed = 701 } = {})
   });
   flyer.position.set(0.02, 1.82, 0.13);
   flyer.rotation.z = -0.035;
+  flyer.userData.dofLabel = '寻人启事海报';
+  flyer.userData.dofRole = 'heroProp';
   group.add(flyer);
 
   const handle = H.popup(null, null, { node: group, height: 7.8, x, z, yaw: 0, level: true });
+  handle.group.userData.dofLabel = '路灯电线杆';
+  handle.group.userData.dofRole = 'backdrop';
   handle.focusY = 2.55;
   H.glowing(handle.group);
   H.lamp(x + 0.4, 4.9, z + 0.5, 1.35, 13);
@@ -193,7 +197,8 @@ export function createGamingTVRig(H, { x = -6.2, y = 0.36, z = -1.6, yaw = 0.52,
     const pulseI = active ? 2.6 + 0.9 * Math.sin(t * 15.0) + 0.45 * Math.cos(t * 27.0) : 0.15;
     glowLight.intensity = pulseI;
   };
-
+  root.userData.dofLabel = '客厅游戏电视';
+  root.userData.dofRole = 'heroProp';
   return { root, glowLight, update, screenWorldPos: [x, y + 1.35, z] };
 }
 
@@ -205,7 +210,7 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
 
   const easel = new H.THREE.Group();
   easel.position.set(0, 0.3, 0);
-  easel.rotation.x = -0.38;
+  easel.rotation.x = -0.16;
   root.add(easel);
 
   const backdrop = makeCard(P2.deckleOutline(P2.shape.roundedRect(4.8, 3.2, 0.18), P2.rng(seed), { amp: 0.02 }), {
@@ -403,9 +408,12 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
       wipeCloth.position.set(lx + rubX, ly - 0.34 + rubY, lz + 0.08);
     }
   };
-
+  root.userData.dofLabel = '涂抹红指甲特写台';
+  root.userData.dofRole = 'heroProp';
+  backdrop.userData.dofRole = 'setPiece';
+  backdrop.userData.dofLabel = '特写台底板';
   setState({ visible: false });
-  return { root, setState, focusWorld: [x, y + 1.85, z - 0.35] };
+  return { root, setState, focusWorld: [x, y + 2.18, z - 0.08] };
 }
 
 export const createMacroNailRig = createUprightNailStage;
@@ -449,9 +457,11 @@ export function createWoodenPlaque(H, { x = 0, z = 2.35, scale = 1.18, seed = 85
   });
   const group = new H.THREE.Group();
   card.scale.setScalar(scale);
-  card.rotation.x = -0.88;
-  card.rotation.z = -0.14;
+  card.rotation.x = -0.45;
+  card.rotation.z = -0.12;
   card.position.y = 0.06;
+  group.userData.dofLabel = '旧木牌“娘 长命百岁”';
+  group.userData.dofRole = 'heroProp';
   group.position.set(x, 0, z);
   group.add(card);
   group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
@@ -501,6 +511,8 @@ export function createCharcoalBrazier(H, { x = 1.6, z = 1.2, seed = 881 } = {}) 
       },
     ],
   });
+  brazier.group.userData.dofLabel = '炭火盆';
+  brazier.group.userData.dofRole = 'heroProp';
   brazier.focusY = 0.85;
   return brazier;
 }
@@ -529,6 +541,8 @@ export function createBloodiedRope(H, { seed = 911 } = {}) {
     },
   });
   const group = new H.THREE.Group();
+  group.userData.dofLabel = '染血麻绳';
+  group.userData.dofRole = 'heroProp';
   group.add(card);
   group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   H.scene.add(group);
@@ -567,6 +581,8 @@ export function makeSuburbanBlock(H, { x, z, yaw = 0, w = 5.4, d = 4.0, wallH = 
     },
   });
   const h = H.popup(null, null, { node, height: wallH + roofH, x, z, yaw, level: true });
+  h.group.userData.dofLabel = '街区邻宅';
+  h.group.userData.dofRole = 'backdrop';
   if (lit) H.glowing(h.group);
   return h;
 }
@@ -579,7 +595,12 @@ export function makeShrubFactory(H, seed = 91, colA = '#4e594a', colB = '#64705e
     P.marks('leaf', { color: P2.shade(colB, 0.14), alpha: 0.4, size: 0.08 });
     P.felt(0.5);
   });
-  return (x, z, opts = {}) => H.popup(pts, null, { materials: mat, x, z, sway: 0.45, ...opts });
+  return (x, z, opts = {}) => {
+    const h = H.popup(pts, null, { materials: mat, x, z, sway: 0.45, ...opts });
+    h.group.userData.dofLabel = '灌木草丛';
+    h.group.userData.dofRole = 'backdrop';
+    return h;
+  };
 }
 
 export function makeDeadTreeFactory(H, seed = 131) {
@@ -592,7 +613,12 @@ export function makeDeadTreeFactory(H, seed = 131) {
     D.poly(g, [[-1.3, 3.6], [1.3, 3.6], [0, 5.6]]);
   }, { w: 3.6, h: 5.8, name: 'night-tree' });
   const mat = H.printed(pts, paint, { cross: true });
-  return (x, z, opts = {}) => H.popup(pts, null, { materials: mat, cross: 'full', x, z, sway: 0.55, ...opts });
+  return (x, z, opts = {}) => {
+    const h = H.popup(pts, null, { materials: mat, cross: 'full', x, z, sway: 0.55, ...opts });
+    h.group.userData.dofLabel = '枯树';
+    h.group.userData.dofRole = 'backdrop';
+    return h;
+  };
 }
 
 export function makeReedFactory(H, seed = 171) {
@@ -604,7 +630,12 @@ export function makeReedFactory(H, seed = 171) {
     }
   }, { w: 2.1, h: 3.3, name: 'reed-clump' });
   const mat = H.printed(pts, paint);
-  return (x, z, opts = {}) => H.popup(pts, null, { materials: mat, x, z, sway: 0.85, ...opts });
+  return (x, z, opts = {}) => {
+    const h = H.popup(pts, null, { materials: mat, x, z, sway: 0.85, ...opts });
+    h.group.userData.dofLabel = '河滩芦苇';
+    h.group.userData.dofRole = 'backdrop';
+    return h;
+  };
 }
 
 /** 2h. Richly Furnished East-Asian Cutaway Home Interior (`buildCutawayRoom`) */
@@ -643,6 +674,8 @@ export function buildCutawayRoom(H, {
   });
   const floor = H.popup(null, null, { node: baseNode, height: 0.4, x, z: z + d * 0.5, yaw: 0, level: true, sight: false });
   floor.group.userData.allowOcclusion = true;
+  floor.group.userData.dofLabel = '室内榻榻米地板';
+  floor.group.userData.dofRole = 'setPiece';
 
   const backWall = H.popup(P2.shape.rect(w, wallH), (P) => {
     P.gradient(wallCol, P2.shade(wallCol, -0.1));
@@ -694,6 +727,8 @@ export function buildCutawayRoom(H, {
   }, { x, z: z - d * 0.5 + 0.05, yaw: 0, level: true, sight: false });
   backWall.group.position.y = deckY;
   backWall.group.userData.allowOcclusion = true;
+  backWall.group.userData.dofLabel = '室内后墙与障子窗';
+  backWall.group.userData.dofRole = 'setPiece';
   H.glowing(backWall.group);
 
   const makeSideWall = (side) => {
@@ -722,6 +757,8 @@ export function buildCutawayRoom(H, {
     });
     wall.group.position.y = deckY;
     wall.group.userData.allowOcclusion = true;
+    wall.group.userData.dofLabel = side < 0 ? '室内左侧墙' : '室内右侧墙';
+    wall.group.userData.dofRole = 'setPiece';
     return wall;
   };
 
@@ -752,6 +789,8 @@ export function buildCutawayRoom(H, {
     }, { x: x - w * 0.12, z: z - d * 0.5 + 0.45, yaw: 0, level: true, sight: false });
     hutch.group.position.y = deckY;
     hutch.group.userData.allowOcclusion = true;
+    hutch.group.userData.dofLabel = '室内书柜';
+    hutch.group.userData.dofRole = 'setPiece';
     props.push(hutch);
 
     const tablePts = P2.fromDrawing((g) => {
@@ -774,6 +813,8 @@ export function buildCutawayRoom(H, {
     }, { x: x + tableOffsetX, z: z - 0.15, yaw: 0.06, level: true, sight: false });
     teaTable.group.position.y = deckY;
     teaTable.group.userData.allowOcclusion = true;
+    teaTable.group.userData.dofLabel = '矮茶几';
+    teaTable.group.userData.dofRole = 'setPiece';
     props.push(teaTable);
 
     const shoeBox = H.popup(P2.shape.rect(1.55, 1.25), (P) => {
@@ -783,6 +824,8 @@ export function buildCutawayRoom(H, {
     }, { x: x - w * 0.41, z: z + d * 0.25, yaw: 0.35, level: true, sight: false });
     shoeBox.group.position.y = deckY;
     shoeBox.group.userData.allowOcclusion = true;
+    shoeBox.group.userData.dofLabel = '玄关鞋柜';
+    shoeBox.group.userData.dofRole = 'setPiece';
     props.push(shoeBox);
 
     const lampPts = [[-0.68, 0], [0.68, 0], [0.42, 0.48], [-0.42, 0.48]];
@@ -797,9 +840,20 @@ export function buildCutawayRoom(H, {
     });
     lampCard.position.set(x + 0.3, deckY + 3.35, z - 0.2);
     lampCard.userData.allowOcclusion = true;
+    lampCard.userData.dofLabel = '室内纸吊灯';
+    lampCard.userData.dofRole = 'setPiece';
     H.scene.add(lampCard);
     H.glowing(lampCard);
+    props.push({ group: lampCard });
   }
 
-  return { floor, backWall, leftWing, rightWing, props, deckY };
+  const setVisible = (v) => {
+    floor.group.visible = v;
+    backWall.group.visible = v;
+    if (leftWing) leftWing.group.visible = v;
+    if (rightWing) rightWing.group.visible = v;
+    for (const p of props) p.group.visible = v;
+  };
+
+  return { floor, backWall, leftWing, rightWing, props, deckY, setVisible };
 }

@@ -167,6 +167,8 @@ export function createMan(H, seedBase = 101) {
     armBriefcase.rotation.z = 0.12 * Math.sin(ph) * walk + 0.1 * hunch;
     armFree.rotation.z = lerp(-0.08 - 0.2 * Math.sin(ph) * walk, 0.82, reach) + (carrySack ? 0.95 : 0);
   };
+  root.userData.dofLabel = '男人';
+  root.userData.dofRole = 'actor';
   pose({});
   return { root, head, body, pose, focusY: 2.5 };
 }
@@ -231,6 +233,8 @@ export function createWife(H, seedBase = 201) {
     head.rotation.z = 0.16 * recoil + 0.08 * Math.sin(x * 4 + panic * 9) * panic;
     arm.rotation.z = lerp(-0.15, 1.18, Math.max(point, panic * 0.85, recoil * 0.9));
   };
+  root.userData.dofLabel = '妻子';
+  root.userData.dofRole = 'actor';
   pose({});
   return { root, head, body, pose, focusY: 2.4 };
 }
@@ -302,6 +306,8 @@ export function createSon(H, seedBase = 301) {
     head.rotation.z = -0.12 * sit + 0.32 * lookUp + bob * 1.4;
     arm.rotation.z = lerp(-0.1, 0.86 + 0.09 * Math.sin(playTime * 16.0) + 0.04 * Math.cos(playTime * 23.0), sit);
   };
+  root.userData.dofLabel = '儿子';
+  root.userData.dofRole = 'actor';
   pose({});
   return { root, head, body, pose, focusY: 1.9 };
 }
@@ -560,6 +566,8 @@ export function createOldMother(H, seedBase = 401) {
     armR.group.rotation.z = wipeMotion > 0 ? -0.32 + 0.08 * Math.cos(wipeMotion * 7) : (raiseHands > 0 ? -0.18 : -0.08);
     armL.group.rotation.z = wipeMotion > 0 ? 0.28 : (pinwheel.visible ? 0.22 - clap * 0.4 : (raiseHands > 0 ? 0.18 : 0.08));
   };
+  root.userData.dofLabel = '老母亲';
+  root.userData.dofRole = 'actor';
   pose({});
   return { root, headPivot, headCard, spine, pinwheel, pose, focusY: 2.15 };
 }
@@ -633,6 +641,9 @@ export function createPolice(H, seedBase = 501) {
     arm.rotation.z = lerp(-0.1, 0.88, aimLight);
     beam.visible = !!flashlight;
   };
+  root.userData.dofLabel = '警察';
+  root.userData.dofRole = 'actor';
+  beam.userData.dofRole = 'ignore';
   pose({});
   return { root, beam, pose, focusY: 2.5 };
 }
@@ -675,6 +686,8 @@ export function createLittleGirl(H, { flatOnGround = true, seed = 601 } = {}) {
     card.rotation.z = 0.42;
     card.position.set(0, 0.07, 0);
   }
+  group.userData.dofLabel = '死去的小女孩';
+  group.userData.dofRole = 'actor';
   group.add(card);
   group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   return { root: group, card, focusY: flatOnGround ? 0.35 : 1.5 };
@@ -755,6 +768,8 @@ export function createYoungBoy(H, seedBase = 621) {
     arm.rotation.z = lerp(-0.1, 1.18, Math.max(offer, hug * 0.9));
     giftPlaque.visible = !!showGift;
   };
+  root.userData.dofLabel = '儿时的他';
+  root.userData.dofRole = 'actor';
   pose({});
   return { root, pose, focusY: 1.65 };
 }
@@ -807,6 +822,8 @@ export function createYoungMother(H, seedBase = 641) {
     head.rotation.z = -0.16 - 0.12 * embrace;
     arm.rotation.z = lerp(0.45, 0.98, embrace);
   };
+  root.userData.dofLabel = '年轻母亲';
+  root.userData.dofRole = 'actor';
   pose({});
   return { root, pose, focusY: 1.95 };
 }

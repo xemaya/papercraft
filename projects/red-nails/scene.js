@@ -1,6 +1,6 @@
 // projects/red-nails/scene.js
 // Main browser entry for 《红指甲》 (Red Nails) v2 Director's Cut — 5-minute (300s / 120-bar / 4-sheet) dark papercraft film.
-// Dispatches to the active `?sheet=` stage and installs live preview chapter controls when not capturing/rendering.
+// Dispatches to the active `?sheet=` stage and installs live preview chapter controls + page DoF Blur Checker when not capturing/rendering.
 
 import { PLAN } from './plan.js';
 import { SCORE } from './score.js';
@@ -9,6 +9,7 @@ import { buildStreetNight } from './sheets/street_night.js';
 import { buildHouseCourtyard } from './sheets/house_courtyard.js';
 import { buildSplitPanic } from './sheets/split_panic.js';
 import { buildHouseEnding } from './sheets/house_ending.js';
+import { installPageDofChecker } from './dof-checker.js';
 
 const Q = new URLSearchParams(location.search);
 const SHEET = PLAN.sheets.includes(Q.get('sheet')) ? Q.get('sheet') : PLAN.sheets[0];
@@ -34,6 +35,10 @@ if (!Q.has('capture') && !Q.has('render')) {
   addEventListener('pointerdown', startLiveAudio, { once: true });
   addEventListener('keydown', startLiveAudio, { once: true });
 
+  const dofChecker = installPageDofChecker(film, {
+    autoOpen: Q.get('dof') === '1' || (Q.has('dof') && Q.get('dof') !== '0'),
+  });
+
   const labels = [
     ['一·夜路电视影', 'street_night', 0],
     ['二·庭院与痴母', 'house_courtyard', 40],
@@ -56,12 +61,35 @@ if (!Q.has('capture') && !Q.has('render')) {
     const u = new URL(location.href);
     u.searchParams.set('sheet', sh);
     u.searchParams.set('at', String(at));
+    if (dofChecker.isEnabled()) u.searchParams.set('dof', '1');
     btn.href = u.href;
     const active = sh === SHEET;
     btn.textContent = label;
     btn.style.cssText = `text-decoration:none;padding:3px 8px;border-radius:5px;color:${active ? '#fff' : '#bfb8aa'};background:${active ? 'rgba(196,30,36,0.68)' : 'rgba(255,255,255,0.07)'}`;
     bar.appendChild(btn);
   }
+
+  const dofBtn = document.createElement('button');
+  dofBtn.type = 'button';
+  const syncDofBtn = () => {
+    const on = dofChecker.isEnabled();
+    dofBtn.textContent = on ? '🔍 虚化检查: 开' : '🔍 虚化检查';
+    dofBtn.style.cssText = `cursor:pointer;margin-left:4px;padding:3px 9px;border-radius:5px;border:1px solid ${on ? 'rgba(92,224,138,0.65)' : 'rgba(255,255,255,0.18)'};color:${on ? '#d8ffe6' : '#e8e2d5'};background:${on ? 'rgba(34,124,72,0.55)' : 'rgba(255,255,255,0.1)'};font:600 12px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif`;
+  };
+  dofBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dofChecker.toggle();
+    syncDofBtn();
+  });
+  addEventListener('keydown', (e) => {
+    if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      dofChecker.toggle();
+      syncDofBtn();
+    }
+  });
+  syncDofBtn();
+  bar.appendChild(dofBtn);
+
   document.body.appendChild(bar);
 
   setInterval(() => {
@@ -69,6 +97,7 @@ if (!Q.has('capture') && !Q.has('render')) {
     const mm = String(Math.floor(t / 60)).padStart(2, '0');
     const ss = (t % 60).toFixed(1).padStart(4, '0');
     clockEl.textContent = `${mm}:${ss} / 05:00`;
+    syncDofBtn();
   }, 150);
 }
 

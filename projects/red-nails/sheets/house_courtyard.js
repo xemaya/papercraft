@@ -87,16 +87,13 @@ export function buildHouseCourtyard() {
   });
 
   // 2. Richly Furnished Family Home Interior (x: -10.5..1.9, z: -4.4..2.4, deckY = 0.36)
-  // Right wall left open toward courtyard (rightWall: false) so camera & characters move freely between room & yard!
   buildCutawayRoom(H, {
     x: -4.3, z: -1.0, w: 12.4, d: 6.8, wallH: 4.1,
     leftWall: true, rightWall: false, furnish: true, tableOffsetX: 2.1, seed: 311,
   });
 
-  // Warm hallway pool lamp illuminating the Demented Old Mother so her face & spinning pinwheel read crystal-clear!
   H.lamp(MOTHER_HALL_POS[0], 3.1, MOTHER_HALL_POS[2] + 0.8, 1.15, 7.5);
 
-  // Zero-clipping CRT Gaming TV Cabinet & Live Arcade Screen on left tatami (y = 0.36, clear of walls & seated son!)
   const tvRig = createGamingTVRig(H, {
     x: TV_RIG_POS[0], y: 0.36, z: TV_RIG_POS[2], yaw: 0.58, seed: 661,
   });
@@ -131,6 +128,8 @@ export function buildHouseCourtyard() {
     ],
   });
   upstairsSil.group.userData.allowOcclusion = true;
+  upstairsSil.group.userData.dofLabel = '二楼磨砂窗黑影';
+  upstairsSil.group.userData.dofRole = 'backdrop';
 
   makeSuburbanBlock(H, { x: -16.5, z: -10, yaw: 0.18, w: 5.8, wallH: 4.5, wall: '#5e626b', lit: false, seed: 51 });
   makeSuburbanBlock(H, { x: 8.5, z: -11.5, yaw: -0.15, w: 6.0, wallH: 4.6, wall: '#585c64', lit: true, seed: 55 });
@@ -142,14 +141,16 @@ export function buildHouseCourtyard() {
   for (const [x, z, s] of [[-13.5, -5.5, 1.05], [3.5, -8.5, 1.15], [13, -7, 1.0], [17, -9, 1.1], [28, -8, 0.95]]) {
     putTree(x, z, { scale: s });
   }
-  for (const [x, z, s] of [[2.2, 4.6, 0.85], [6.8, 4.2, 1.0], [8.0, 1.5, 0.95], [11.5, 4.8, 0.85], [-11.8, 4.0, 1.0]]) {
+  for (const [x, z, s] of [[2.8, 2.0, 0.85], [7.4, 2.3, 0.95], [8.6, 0.8, 0.9], [12.5, -2.5, 0.85], [-12.5, -2.2, 1.0]]) {
     const sh = putShrub(x, z, { scale: s });
     sh.group.userData.allowOcclusion = true;
   }
 
   // Story hinge 1: Courtyard bush concealing the dead little girl — folds flat at t = 45.2s
-  const revealBush = putShrub(4.7, 4.15, { scale: 1.15, level: true });
+  const revealBush = putShrub(4.7, 3.55, { scale: 1.1, level: true });
   revealBush.group.userData.allowOcclusion = true;
+  revealBush.group.userData.dofLabel = '庭院遮尸灌木';
+  revealBush.group.userData.dofRole = 'setPiece';
   H.cue(A.act2_courtyard + 5.2, () => H.fold(revealBush, false));
 
   const girl = createLittleGirl(H, { flatOnGround: true, seed: 601 });
@@ -157,14 +158,17 @@ export function buildHouseCourtyard() {
   H.scene.add(girl.root);
 
   const r = P2.rng(808);
-  for (let i = 0; i < 34; i++) {
-    const rx = 18.5 + r() * 14, rz = -5.5 + r() * 13;
-    if (Math.hypot(rx - 23.2, rz - 2.2) < 1.8) continue;
-    const rd = putReed(rx, rz, { scale: 0.85 + r() * 0.45 });
+  for (let i = 0; i < 30; i++) {
+    const rx = 18.8 + r() * 13.5, rz = -6.0 + r() * 7.8;
+    if (Math.hypot(rx - 23.2, rz - 2.2) < 2.2) continue;
+    if (rz > 1.8 && rx < 26.8) continue;
+    const rd = putReed(rx, rz, { scale: 0.85 + r() * 0.4 });
     rd.group.userData.allowOcclusion = true;
   }
-  const coverReed = putReed(23.4, 3.05, { scale: 1.25, startFlat: true });
+  const coverReed = putReed(23.4, 2.45, { scale: 1.16, startFlat: true });
   coverReed.group.userData.allowOcclusion = true;
+  coverReed.group.userData.dofLabel = '河滩遮尸芦苇';
+  coverReed.group.userData.dofRole = 'setPiece';
   H.cue(A.act3_disposal + 16.8, () => H.fold(coverReed, true));
 
   const dumpedPts = P2.roughen(P2.shape.mound(P2.rng(99), { w: 2.2, h: 1.25, lobes: 5 }), P2.rng(101));
@@ -174,6 +178,8 @@ export function buildHouseCourtyard() {
   });
   dumpedSack.position.set(23.3, 0.05, 2.2);
   dumpedSack.visible = false;
+  dumpedSack.userData.dofLabel = '抛尸黑麻袋';
+  dumpedSack.userData.dofRole = 'heroProp';
   H.scene.add(dumpedSack);
 
   // 3. Puppets: Man, Wife, Son, and Unmistakably Demented Old Mother
@@ -192,6 +198,7 @@ export function buildHouseCourtyard() {
 
   H.onStep((t, dt) => {
     const inAct3 = t >= A.act3_disposal;
+    upstairsSil.group.userData.dofRole = t >= A.act3_disposal + 25.0 ? 'heroProp' : 'backdrop';
     girl.root.visible = !inAct3;
     dumpedSack.visible = t >= A.act3_disposal + 17.5;
 
@@ -201,7 +208,6 @@ export function buildHouseCourtyard() {
       H.mixMood('rainMidnight');
     }
 
-    // Live animated arcade game TV screen & flickering cyan PointLight
     tvRig.update(t, !inAct3);
 
     const m = manAct23At(t);
@@ -227,7 +233,6 @@ export function buildHouseCourtyard() {
       wife.root.visible = false;
     }
 
-    // Son: cross-legged at (-5.8, 0.36, -0.55) angled cleanly toward the TV cabinet (-7.8, -1.6), vigorous button-mashing!
     son.root.visible = !inAct3;
     if (!inAct3) {
       son.pose({
@@ -242,7 +247,6 @@ export function buildHouseCourtyard() {
       });
     }
 
-    // Old Mother: seated in clear warm hallway light (-0.2, 0.36, -1.55), vacantly rocking, head lolling & spinning her paper pinwheel!
     mother.root.visible = !inAct3;
     if (!inAct3) {
       mother.pose({

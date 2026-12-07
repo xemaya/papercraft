@@ -403,7 +403,35 @@ export function createFilm(H, { plan, sheet, lines = [], flats = [], gain = null
   const send = (path, name, data) => fetch(`${path}?name=${encodeURIComponent(name)}`, { method: 'POST', body: data });
   const cv = H.renderer.domElement;
 
-  function check() {
+  function auditDofAt(t = null, dofOpts = {}) {
+    if (!camera?.auditFrameDof) return { ok: true, issues: [], entities: [], slab: null, skipped: 'no-cinema' };
+    if (t != null) {
+      pc.restart();
+      if (t > 0) pc.step(t, 20);
+      return camera.auditFrameDof(t, dofOpts);
+    }
+    return camera.auditFrameDof(pc.time ?? 0, dofOpts);
+  }
+
+  function checkDof(dofOpts = {}) {
+    if (!camera?.checkDof) return { ok: true, issues: [], shotReports: [], skipped: 'no-cinema' };
+    const prevT = pc.time ?? 0;
+    pc.restart();
+    let cur = 0;
+    const res = camera.checkDof({
+      ranges,
+      stepTo(t) {
+        if (t < cur - 1e-5) { pc.restart(); cur = 0; }
+        if (t > cur + 1e-5) { pc.step(t - cur, 18); cur = t; }
+      },
+      ...dofOpts,
+    });
+    pc.restart();
+    if (prevT > 0) pc.step(prevT, 20);
+    return res;
+  }
+
+  function check({ dof = false, dofSamplesPerShot = 3, ...dofOpts } = {}) {
     const issues = [...plan.issues];
     issues.push(...checkCaptions(lines, { plan }).filter((i) => inRanges(i.t, ranges)));
     const cuts = (camera?.cuts || []).filter((c) => inRanges(c, ranges));
@@ -411,12 +439,19 @@ export function createFilm(H, { plan, sheet, lines = [], flats = [], gain = null
     for (const F of flats) if (inRanges(F.t, ranges, 1.5) && !cuts.some((c) => Math.abs(c - F.t) < 1e-3) && !plan.acts.some((a) => Math.abs(a.t0 - F.t) < 1e-3)) issues.push({ kind: 'flat', t: F.t, msg: `the flat at ${F.t} s covers the frame but nothing cuts under it` });
     if (camera?.checkContinuity) { const c = camera.checkContinuity({ fps: 60 }); for (const i of c.issues || []) if (inRanges(i.t, ranges)) issues.push({ ...i, kind: 'camera:' + (i.kind || i.field || 'jump') }); }
     if (camera?.checkSightlines) { const s = camera.checkSightlines({ samplesPerShot: 5 }); for (const b of s.blocked || []) if (inRanges(b.t, ranges)) issues.push({ kind: 'sightline', t: b.t, msg: `shot ${b.shotId}: something stands between the lens and its subject at ${b.hitDist} of ${b.focusDist}` }); }
-    return { ok: issues.length === 0, issues };
+    let dofReport = null;
+    if (dof) {
+      dofReport = checkDof({ samplesPerShot: dofSamplesPerShot, ...dofOpts });
+      issues.push(...(dofReport.issues || []));
+    }
+    return { ok: issues.length === 0, issues, ...(dofReport ? { dof: dofReport } : {}) };
   }
 
   const film = {
     plan, sheet, ranges, captions: cap, camera, progress: 0, done: false, ...extra,
     check,
+    checkDof,
+    auditDofAt,
     async shot(t, name = `t${String(t).replace('.', '_')}`, q = 0.9) { pc.restart(); pc.step(Math.max(0.0001, t), 30); await send('/__shot', name, cv.toDataURL('image/jpeg', q)); return name; },
     /** stills at these times of the film: [[t, name], ...] (one pass over the clock) */
     async shots(list, q = 0.88) { pc.restart(); let at = 0; for (const [t, name] of [...list].sort((a, b) => a[0] - b[0])) { pc.step(Math.max(0.0001, t - at), 30); at = t; await send('/__shot', name, cv.toDataURL('image/jpeg', q)); } return list.length; },

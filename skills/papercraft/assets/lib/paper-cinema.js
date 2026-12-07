@@ -232,6 +232,469 @@ function lerpLens(a, b, p) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// 2b. Exact CPU mirror of `PaperPost` GPU DoF (`evalPaperDofCoc`, `dofSharpSlab`, `auditSceneDof`)
+// ---------------------------------------------------------------------------------------------------------------
+
+function buildCameraBasis(camState, { aspect = REF_ASPECT, closer = 1.33 } = {}) {
+  const pos = camState.pos || [0, 2, 10];
+  const target = camState.target || [0, 2, 0];
+  const focus = camState.focus || target;
+  const fovY = lensFovForAspect(camState.fov ?? 26, aspect, closer);
+  const fovYRad = fovY * DEG;
+  const tanHalfY = Math.tan(fovYRad * 0.5);
+
+  let fx = target[0] - pos[0], fy = target[1] - pos[1], fz0 = target[2] - pos[2];
+  const fl = Math.hypot(fx, fy, fz0) || 1;
+  fx /= fl; fy /= fl; fz0 /= fl;
+
+  // right0 = normalize(cross(fwd, [0, 1, 0])) = normalize([-fz, 0, fx])
+  let rx = -fz0, ry = 0, rz = fx;
+  const rl = Math.hypot(rx, rz) || 1;
+  rx /= rl; rz /= rl;
+  // up0 = cross(right0, fwd)
+  let ux = ry * fz0 - rz * fy;
+  let uy = rz * fx - rx * fz0;
+  let uz = rx * fy - ry * fx;
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul; uy /= ul; uz /= ul;
+
+  const rollDeg = camState.rollDeg || 0;
+  if (Math.abs(rollDeg) > 1e-4) {
+    const cr = Math.cos(rollDeg * DEG), sr = Math.sin(rollDeg * DEG);
+    const nrx = rx * cr + ux * sr, nry = ry * cr + uy * sr, nrz = rz * cr + uz * sr;
+    const nux = ux * cr - rx * sr, nuy = uy * cr - ry * sr, nuz = uz * cr - rz * sr;
+    rx = nrx; ry = nry; rz = nrz;
+    ux = nux; uy = nuy; uz = nuz;
+  }
+
+  const fdx = focus[0] - pos[0], fdy = focus[1] - pos[1], fdz = focus[2] - pos[2];
+  const focusZ = Math.max(0.01, fdx * fx + fdy * fy + fdz * fz0);
+  const focusVx = fdx * rx + fdy * ry + fdz * rz;
+  const focusVy = fdx * ux + fdy * uy + fdz * uz;
+  const focusNdcX = focusVx / Math.max(1e-4, focusZ * tanHalfY * aspect);
+  const focusNdcY = focusVy / Math.max(1e-4, focusZ * tanHalfY);
+  const focusScreenY = clamp(focusNdcY * 0.5 + 0.5, 0.1, 0.9);
+  const focusScreenX = focusNdcX * 0.5 + 0.5;
+
+  const pitch = Math.max(0.05, Math.asin(clamp(-fy, -0.999, 0.999)));
+  const lens = camState.lens || {};
+  const uKD = lens.depthScale != null
+    ? lens.depthScale
+    : Math.min(9, 1 / (fovYRad * (Math.cos(pitch) / Math.sin(pitch))));
+
+  return {
+    pos, target, focus, lens, aspect, fovY, fovYRad, tanHalfY,
+    fwd: [fx, fy, fz0], right: [rx, ry, rz], up: [ux, uy, uz],
+    focusZ, focusNdcX, focusNdcY, focusScreenX, focusScreenY, uKD,
+  };
+}
+
+function cocFromTerms(uvY, viewZ, basis, { shortSide = 1080, bandScale = 1, magnify = 1 } = {}) {
+  const lens = basis.lens;
+  const band = (lens.focusBand ?? 0.26) * bandScale;
+  const ramp = Math.max(0.02, (lens.ramp ?? 0.34) * bandScale);
+  const maxBlurPx = (lens.maxBlur ?? 14) * (shortSide / 1080) * magnify;
+  const nearGain = lens.nearGain ?? 1.6;
+  const farGain = lens.farGain ?? 1.0;
+  const depthWeight = lens.depthWeight ?? 0.8;
+
+  const tiltTerm = uvY - basis.focusScreenY;
+  const depthTerm = ((viewZ - basis.focusZ) / basis.focusZ) * basis.uKD;
+  const signedC = lerp(tiltTerm, depthTerm, depthWeight);
+  const a0 = clamp((Math.abs(signedC) - band * 0.5) / ramp, 0, 1);
+  const a = a0 * a0 * (3 - 2 * a0) * 0.35 + a0 * 0.65;
+  const gain = signedC < 0 ? nearGain : farGain;
+  const cocPx = Math.min(a * gain, 1.0) * maxBlurPx;
+  return { cocPx, signedC, tiltTerm, depthTerm, maxBlurPx, band, ramp, nearGain, farGain, depthWeight };
+}
+
+/**
+ * Exact 1:1 CPU evaluation of `PaperPost` (`paperkit-3d.js`) Circle-of-Confusion radius (px on a 1080p short side)
+ * for any 3D world point `worldPt = [x, y, z]`.
+ * Note: in `PaperPost`, `cocPx < 0.6` bypasses blur and receives unsharp-mask bite (`isSharp = true`).
+ */
+export function evalPaperDofCoc(camState, worldPt, opts = {}) {
+  const basis = opts._basis || buildCameraBasis(camState, opts);
+  const px = worldPt[0] - basis.pos[0], py = worldPt[1] - basis.pos[1], pz = worldPt[2] - basis.pos[2];
+  const viewZ = px * basis.fwd[0] + py * basis.fwd[1] + pz * basis.fwd[2];
+  const vx = px * basis.right[0] + py * basis.right[1] + pz * basis.right[2];
+  const vy = px * basis.up[0] + py * basis.up[1] + pz * basis.up[2];
+  const denomY = Math.max(1e-4, Math.abs(viewZ) * basis.tanHalfY);
+  const ndcX = viewZ > 1e-4 ? vx / (denomY * basis.aspect) : (vx >= 0 ? 4 : -4);
+  const ndcY = viewZ > 1e-4 ? vy / denomY : (vy >= 0 ? 4 : -4);
+  const uvX = ndcX * 0.5 + 0.5;
+  const uvY = ndcY * 0.5 + 0.5;
+  const terms = cocFromTerms(uvY, Math.max(0.01, viewZ), basis, opts);
+  return {
+    ...terms,
+    viewZ,
+    focusZ: basis.focusZ,
+    deltaZ: viewZ - basis.focusZ,
+    ndcX,
+    ndcY,
+    uvX,
+    uvY,
+    uKD: basis.uKD,
+    focusScreenX: basis.focusScreenX,
+    focusScreenY: basis.focusScreenY,
+    isSharp: terms.cocPx < 0.6,
+    isNearBlur: terms.signedC < 0 && terms.cocPx >= 0.6,
+    isFarBlur: terms.signedC > 0 && terms.cocPx >= 0.6,
+    inFrustum: viewZ > 0.25 && Math.abs(ndcX) <= 1.0 && Math.abs(ndcY) <= 1.0,
+  };
+}
+
+/**
+ * Compute the exact view-space depth interval `[nearSharpZ, farSharpZ]` along the sightline (`uvY == focusScreenY`)
+ * whose Circle-of-Confusion stays at or below `maxCocPx` (default `1.2` px).
+ */
+export function dofSharpSlab(camState, opts = {}) {
+  const maxCocPx = opts.maxCocPx ?? 1.2;
+  const basis = opts._basis || buildCameraBasis(camState, opts);
+  const band = (basis.lens.focusBand ?? 0.26) * (opts.bandScale ?? 1);
+  const ramp = Math.max(0.02, (basis.lens.ramp ?? 0.34) * (opts.bandScale ?? 1));
+  const maxBlurPx = (basis.lens.maxBlur ?? 14) * ((opts.shortSide ?? 1080) / 1080) * (opts.magnify ?? 1);
+  const nearGain = basis.lens.nearGain ?? 1.6;
+  const farGain = basis.lens.farGain ?? 1.0;
+  const dw = Math.max(0.15, basis.lens.depthWeight ?? 0.8);
+  const kdEff = Math.max(1e-3, basis.uKD * dw);
+
+  const solveHalfC = (gain) => {
+    if (maxBlurPx <= maxCocPx || gain <= 1e-5) return 99;
+    const targetA = (maxCocPx / maxBlurPx) / gain;
+    if (targetA >= 1) return band * 0.5 + ramp;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) * 0.5;
+      const val = mid * mid * (3 - 2 * mid) * 0.35 + mid * 0.65;
+      if (val < targetA) lo = mid; else hi = mid;
+    }
+    return band * 0.5 + ((lo + hi) * 0.5) * ramp;
+  };
+
+  const nearRel = solveHalfC(nearGain) / kdEff;
+  const farRel = solveHalfC(farGain) / kdEff;
+  const nearSharpZ = basis.focusZ * Math.max(0.05, 1 - nearRel);
+  const farSharpZ = nearRel >= 50 && farRel >= 50 ? Infinity : basis.focusZ * (1 + farRel);
+  return {
+    focusZ: +basis.focusZ.toFixed(3),
+    nearSharpZ: +nearSharpZ.toFixed(3),
+    farSharpZ: Number.isFinite(farSharpZ) ? +farSharpZ.toFixed(3) : 999,
+    slabWidth: Number.isFinite(farSharpZ) ? +(farSharpZ - nearSharpZ).toFixed(3) : 999,
+    uKD: +basis.uKD.toFixed(3),
+    depthWeight: +(basis.lens.depthWeight ?? 0.8).toFixed(3),
+    focusScreenX: +basis.focusScreenX.toFixed(3),
+    focusScreenY: +basis.focusScreenY.toFixed(3),
+    maxBlurPx: +maxBlurPx.toFixed(2),
+  };
+}
+
+function sampleMeshLocalPoints(mesh) {
+  const box = mesh.userData?.card?.box;
+  if (box && Number.isFinite(box.x0) && Number.isFinite(box.x1)) {
+    const cx = (box.x0 + box.x1) * 0.5;
+    const cy = (box.y0 + box.y1) * 0.5;
+    const yLo = box.y0 + box.h * 0.18;
+    const yHi = box.y0 + box.h * 0.82;
+    const xLo = box.x0 + box.w * 0.18;
+    const xHi = box.x0 + box.w * 0.82;
+    return [
+      [cx, cy, 0],
+      [cx, yHi, 0],
+      [cx, yLo, 0],
+      [xLo, cy, 0],
+      [xHi, cy, 0],
+      [box.x0, box.y0, 0],
+      [box.x1, box.y0, 0],
+      [box.x0, box.y1, 0],
+      [box.x1, box.y1, 0],
+    ];
+  }
+  const geo = mesh.geometry;
+  if (geo) {
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    if (bb && bb.min && bb.max) {
+      const cx = (bb.min.x + bb.max.x) * 0.5;
+      const cy = (bb.min.y + bb.max.y) * 0.5;
+      const cz = (bb.min.z + bb.max.z) * 0.5;
+      return [
+        [cx, cy, cz],
+        [bb.min.x, bb.min.y, cz],
+        [bb.max.x, bb.min.y, cz],
+        [bb.min.x, bb.max.y, cz],
+        [bb.max.x, bb.max.y, cz],
+      ];
+    }
+  }
+  return [[0, 0, 0]];
+}
+
+function classifySceneMesh(mesh, sceneRoot) {
+  if (!mesh || !mesh.isMesh || mesh.isInstancedMesh) return null;
+  if (mesh.geometry?.type === 'PlaneGeometry' && mesh.parent === sceneRoot) return null; // ground sheet
+  let tagged = null;
+  let topChild = mesh;
+  let allowOcc = false;
+  for (let q = mesh; q && q !== sceneRoot; q = q.parent) {
+    if (q.visible === false) return null;
+    if (q.name === 'life') return null;
+    if (q.userData?.isCyclorama) return { skip: true, role: 'cyclorama' };
+    if (q.userData?.dofRole === 'ignore') return null;
+    if (q.userData?.allowOcclusion) allowOcc = true;
+    if (!tagged && (q.userData?.dofLabel || q.userData?.dofRole)) tagged = q;
+    if (q.parent === sceneRoot) topChild = q;
+  }
+  const owner = tagged || topChild;
+  const role = owner.userData?.dofRole || (allowOcc ? 'setPiece' : 'subject');
+  const label = owner.userData?.dofLabel
+    || owner.name
+    || mesh.name
+    || (role === 'setPiece' ? '场景布景' : '舞台卡片');
+  return { owner, role, label, allowOcc };
+}
+
+/**
+ * Audit every visible 3D entity on the page (`H.scene`) at a given camera & focus state `camState`, returning:
+ * - `ok`: boolean (`issues.length === 0`)
+ * - `issues`: detailed blur defects (`dof:target-blur`, `dof:tilt-shift-bleed`, `dof:subject-blur`,
+ *   `dof:foreground-smear`, `dof:interior-scatter`) with screen pixel rectangles `rectPx` & world depth deltas
+ * - `entities`: sorted on-screen entities with `[x0, y0, w, h]` canvas bounds and `[minCocPx, medianCocPx, maxCocPx]`
+ * - `slab`: sharp depth slab `{ focusZ, nearSharpZ, farSharpZ, slabWidth, uKD, focusScreenX, focusScreenY }`
+ */
+export function auditSceneDof(H, camState, opts = {}) {
+  if (!H || !H.scene) return { ok: true, issues: [], entities: [], slab: null, skipped: 'no-scene' };
+  const frameW = opts.frameW ?? H.frame?.w ?? 1920;
+  const frameH = opts.frameH ?? H.frame?.h ?? 1080;
+  const aspect = opts.aspect ?? H.frame?.aspect ?? (frameW / Math.max(1, frameH));
+  const closer = opts.closer ?? H.view?.closer ?? 1.33;
+  const shortSide = opts.shortSide ?? Math.min(frameW, frameH);
+  const bandScale = opts.bandScale ?? globalThis?.__papercraft?.post?.bandScale ?? 1;
+  const magnify = opts.magnify ?? globalThis?.__papercraft?.post?.magnify ?? 1;
+
+  const evalOpts = { aspect, closer, shortSide, bandScale, magnify };
+  const basis = buildCameraBasis(camState, evalOpts);
+  evalOpts._basis = basis;
+
+  const maxTargetCocPx = opts.maxTargetCocPx ?? 1.2;
+  const maxTiltBleedPx = opts.maxTiltBleedPx ?? 1.2;
+  const maxSubjectMedianCocPx = opts.maxSubjectMedianCocPx ?? 1.5;
+  const maxSubjectPeakCocPx = opts.maxSubjectPeakCocPx ?? 2.4;
+  const maxNearBlurCocPx = opts.maxNearBlurCocPx ?? 2.5;
+  const maxSetPieceCocPx = opts.maxSetPieceCocPx ?? 3.8;
+
+  H.scene.updateMatrixWorld(true);
+
+  const entityMap = new Map();
+  H.scene.traverse((m) => {
+    const info = classifySceneMesh(m, H.scene);
+    if (!info || info.skip) return;
+    const e = m.matrixWorld?.elements;
+    const ptsLocal = sampleMeshLocalPoints(m);
+    let rec = entityMap.get(info.owner);
+    if (!rec) {
+      rec = { owner: info.owner, label: info.label, role: info.role, samples: [] };
+      entityMap.set(info.owner, rec);
+    }
+    for (const [lx, ly, lz] of ptsLocal) {
+      let wx = lx, wy = ly, wz = lz;
+      if (e) {
+        wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
+        wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
+        wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      } else if (m.position) {
+        wx += m.position.x; wy += m.position.y; wz += m.position.z;
+      }
+      const ev = evalPaperDofCoc(camState, [wx, wy, wz], evalOpts);
+      if (ev.viewZ > 0.25 && Math.abs(ev.ndcX) <= 0.98 && Math.abs(ev.ndcY) <= 0.98) {
+        rec.samples.push({ wx, wy, wz, ...ev });
+      }
+    }
+  });
+
+  const quantile = (sorted, q) => {
+    if (!sorted.length) return 0;
+    const pos = clamp(q, 0, 1) * (sorted.length - 1);
+    const i0 = Math.floor(pos), i1 = Math.min(sorted.length - 1, i0 + 1);
+    return lerp(sorted[i0], sorted[i1], pos - i0);
+  };
+
+  const entities = [];
+  for (const rec of entityMap.values()) {
+    if (!rec.samples.length) continue;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity, sumZ = 0;
+    let nearBlurMax = 0;
+    const allCocs = [];
+    const centralCocs = [];
+    let centralNearMax = 0;
+
+    for (const s of rec.samples) {
+      minX = Math.min(minX, s.ndcX); maxX = Math.max(maxX, s.ndcX);
+      minY = Math.min(minY, s.ndcY); maxY = Math.max(maxY, s.ndcY);
+      minZ = Math.min(minZ, s.viewZ); maxZ = Math.max(maxZ, s.viewZ);
+      sumZ += s.viewZ;
+      allCocs.push(s.cocPx);
+      if (s.signedC < 0) nearBlurMax = Math.max(nearBlurMax, s.cocPx);
+      if (Math.abs(s.ndcX) <= 0.84 && Math.abs(s.ndcY) <= 0.86) {
+        centralCocs.push(s.cocPx);
+        if (s.signedC < 0) centralNearMax = Math.max(centralNearMax, s.cocPx);
+      }
+    }
+    allCocs.sort((a, b) => a - b);
+    centralCocs.sort((a, b) => a - b);
+
+    const px0 = clamp(Math.round((minX * 0.5 + 0.5) * frameW), 0, frameW);
+    const px1 = clamp(Math.round((maxX * 0.5 + 0.5) * frameW), 0, frameW);
+    const py0 = clamp(Math.round((1 - (maxY * 0.5 + 0.5)) * frameH), 0, frameH);
+    const py1 = clamp(Math.round((1 - (minY * 0.5 + 0.5)) * frameH), 0, frameH);
+    const meanZ = sumZ / rec.samples.length;
+
+    const useCocs = centralCocs.length ? centralCocs : allCocs;
+    entities.push({
+      label: rec.label,
+      role: rec.role,
+      sampleCount: rec.samples.length,
+      centralCount: centralCocs.length,
+      minCocPx: +useCocs[0].toFixed(2),
+      medianCocPx: +quantile(useCocs, 0.5).toFixed(2),
+      p90CocPx: +quantile(useCocs, 0.9).toFixed(2),
+      maxCocPx: +useCocs[useCocs.length - 1].toFixed(2),
+      nearBlurMaxCocPx: +nearBlurMax.toFixed(2),
+      centralNearMaxCocPx: +centralNearMax.toFixed(2),
+      minViewZ: +minZ.toFixed(2),
+      maxViewZ: +maxZ.toFixed(2),
+      meanViewZ: +meanZ.toFixed(2),
+      deltaZ: +(meanZ - basis.focusZ).toFixed(2),
+      zSpan: +(maxZ - minZ).toFixed(2),
+      ndcBox: [+minX.toFixed(3), +minY.toFixed(3), +maxX.toFixed(3), +maxY.toFixed(3)],
+      rectPx: [px0, py0, Math.max(8, px1 - px0), Math.max(8, py1 - py0)],
+      hasIssue: false,
+      issueKinds: [],
+    });
+  }
+
+  const slab = dofSharpSlab(camState, evalOpts);
+  const issues = [];
+  const t = +(camState.time ?? 0).toFixed(2);
+  const shotId = camState.shotId || 'shot';
+  const shotRaw = camState.shotRaw || {};
+  const ignoreSet = new Set(Array.isArray(shotRaw.dofIgnore) ? shotRaw.dofIgnore : []);
+  const pulling = !!camState.isPullingFocus;
+
+  // 1. Look-at target defocus check
+  const tgtEv = evalPaperDofCoc(camState, camState.target, evalOpts);
+  if (!pulling && !shotRaw.allowTargetBlur && tgtEv.cocPx > maxTargetCocPx) {
+    const tx = Math.round(tgtEv.uvX * frameW), ty = Math.round((1 - tgtEv.uvY) * frameH);
+    issues.push({
+      kind: 'dof:target-blur',
+      t,
+      shotId,
+      label: '镜头注视点(target)',
+      cocPx: +tgtEv.cocPx.toFixed(2),
+      viewZ: +tgtEv.viewZ.toFixed(2),
+      focusZ: +basis.focusZ.toFixed(2),
+      deltaZ: +tgtEv.deltaZ.toFixed(2),
+      rectPx: [tx - 18, ty - 18, 36, 36],
+      msg: `[${shotId} @ ${t}s] 镜头注视点自身失焦 (${tgtEv.cocPx.toFixed(2)}px > ${maxTargetCocPx}px, ΔZ=${tgtEv.deltaZ.toFixed(2)})`,
+    });
+  }
+
+  // 2. Vertical tilt-shift bleed check at exact focus depth (depthWeight < 1 cutting off heads / floor props)
+  const topTilt = cocFromTerms(0.84, basis.focusZ, basis, evalOpts).cocPx;
+  const botTilt = cocFromTerms(0.16, basis.focusZ, basis, evalOpts).cocPx;
+  const worstTilt = Math.max(topTilt, botTilt);
+  if (!shotRaw.allowTiltBleed && worstTilt > maxTiltBleedPx) {
+    issues.push({
+      kind: 'dof:tilt-shift-bleed',
+      t,
+      shotId,
+      label: '移轴垂直切边(depthWeight<1)',
+      cocPx: +worstTilt.toFixed(2),
+      depthWeight: +(basis.lens.depthWeight ?? 0.8).toFixed(2),
+      rectPx: [Math.round(frameW * 0.1), topTilt >= botTilt ? 8 : Math.round(frameH * 0.84), Math.round(frameW * 0.8), Math.round(frameH * 0.14)],
+      msg: `[${shotId} @ ${t}s] 移轴垂直虚化切头/切底: 焦平面上下沿虚化达 ${worstTilt.toFixed(2)}px (depthWeight=${(basis.lens.depthWeight ?? 0.8).toFixed(2)}, 应设为 1.0)`,
+    });
+  }
+
+  // 3. Entity-level checks: primary actors/props, foreground near-blur hard-stencil smear, and interior scatter
+  for (const ent of entities) {
+    if (ignoreSet.has(ent.label)) continue;
+    const flagEntity = (kind, cocVal, detailMsg) => {
+      ent.hasIssue = true;
+      if (!ent.issueKinds.includes(kind)) ent.issueKinds.push(kind);
+      issues.push({
+        kind,
+        t,
+        shotId,
+        label: ent.label,
+        role: ent.role,
+        cocPx: +cocVal.toFixed(2),
+        medianCocPx: ent.medianCocPx,
+        maxCocPx: ent.maxCocPx,
+        viewZ: ent.meanViewZ,
+        focusZ: slab.focusZ,
+        deltaZ: ent.deltaZ,
+        zSpan: ent.zSpan,
+        rectPx: ent.rectPx,
+        msg: `[${shotId} @ ${t}s] ${ent.label}: ${detailMsg}`,
+      });
+    };
+
+    // Check 3A: Actor / HeroProp / Subject blur (catches misfocused characters AND tilted close-up cards!)
+    const isPrimaryRole = ent.role === 'actor' || ent.role === 'heroProp' || ent.role === 'subject';
+    if (!pulling && isPrimaryRole && ent.centralCount >= 2) {
+      const limMed = shotRaw.maxSubjectMedianCocPx ?? maxSubjectMedianCocPx;
+      const limPeak = shotRaw.maxSubjectPeakCocPx ?? maxSubjectPeakCocPx;
+      if (ent.medianCocPx > limMed || ent.maxCocPx > limPeak) {
+        const reason = ent.medianCocPx <= limMed && ent.maxCocPx > limPeak
+          ? `局部/倾斜首尾虚化 (中位 ${ent.medianCocPx}px, 峰值 ${ent.maxCocPx}px > ${limPeak}px, 纵深跨度 ${ent.zSpan}, ΔZ=${ent.deltaZ >= 0 ? '+' : ''}${ent.deltaZ})`
+          : `主体失焦虚化 (中位 ${ent.medianCocPx}px, 峰值 ${ent.maxCocPx}px, 景深偏差 ΔZ=${ent.deltaZ >= 0 ? '+' : ''}${ent.deltaZ}, 清晰带 [${slab.nearSharpZ}..${slab.farSharpZ}])`;
+        flagEntity('dof:subject-blur', ent.maxCocPx, reason);
+      }
+    }
+
+    // Check 3B: Foreground near-blur hard-stencil cookie-cutter smear (`PaperPost` gather `if (c < 0.6) return`)
+    if (!pulling && !shotRaw.allowNearBlur && ent.role !== 'allowNearBlur' && ent.centralCount >= 1) {
+      const limNear = shotRaw.maxNearBlurCocPx ?? maxNearBlurCocPx;
+      if (ent.centralNearMaxCocPx > limNear) {
+        flagEntity(
+          'dof:foreground-smear',
+          ent.centralNearMaxCocPx,
+          `前景硬边糊斑 (近景虚化 ${ent.centralNearMaxCocPx}px > ${limNear}px, 物距 ${ent.minViewZ} < 焦距 ${slab.focusZ}, 产生硬边剪纸糊块)`,
+        );
+      }
+    }
+
+    // Check 3C: Interior setPiece scatter ("室内景深过浅拍散")
+    if (!pulling && ent.role === 'setPiece' && ent.centralCount >= 2) {
+      const limSet = shotRaw.maxSetBlurPx ?? maxSetPieceCocPx;
+      if (ent.medianCocPx > limSet) {
+        flagEntity(
+          'dof:interior-scatter',
+          ent.medianCocPx,
+          `室内环境虚化过重拍散 (中位 ${ent.medianCocPx}px > ${limSet}px, 峰值 ${ent.maxCocPx}px, ΔZ=${ent.deltaZ >= 0 ? '+' : ''}${ent.deltaZ})`,
+        );
+      }
+    }
+  }
+
+  entities.sort((a, b) => (b.hasIssue - a.hasIssue) || (b.maxCocPx - a.maxCocPx));
+  return {
+    ok: issues.length === 0,
+    time: t,
+    shotId,
+    slab,
+    focusPx: [
+      Math.round(basis.focusScreenX * frameW),
+      Math.round((1 - basis.focusScreenY) * frameH),
+    ],
+    issues,
+    entities,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // 3. Multi-shot Cinema Sequencer & Camera Rig (`createCinema`)
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -391,6 +854,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
     let lens = { ...spec.lens };
     let focusPt = tgt;
     let focusRefs = [raw.target ?? raw.subject ?? null];   // what the lens is on (the sightline audit never calls these blockers)
+    let isPullingFocus = false;
 
     const isFocusTrack = Array.isArray(raw.focus) && raw.focus.length > 0 && typeof raw.focus[0] === 'object' && raw.focus[0] !== null && !Array.isArray(raw.focus[0]);
     if (isFocusTrack) {
@@ -421,6 +885,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
         } else {
           focusRefs = [...focusRefs, st.from ?? null, nextRef];
           const fu = (localT - stAt) / dur;
+          isPullingFocus = fu > 0.02 && fu < 0.98;
           focusPt = opticalFocusLerp(pos, prevPt, nextPt, fu, {
             ease: st.ease || 'smoother',
             overshoot: st.overshoot ?? 0,
@@ -443,6 +908,8 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
       target: tgt,
       focus: focusPt,
       focusRefs,
+      isPullingFocus,
+      shotRaw: raw,
       azim,
       yaw: azim,
       azimDeg,
@@ -513,6 +980,7 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
         if (gp.lens) state.lens = lerpLens(state.lens, { ...state.lens, ...gp.lens }, 1);
       } else {
         const fu = (t - gp.at) / gp.duration;
+        state.isPullingFocus = state.isPullingFocus || (fu > 0.02 && fu < 0.98);
         state.focus = opticalFocusLerp(state.pos, fromPt, toPt, fu, {
           ease: gp.ease,
           overshoot: gp.overshoot,
@@ -624,6 +1092,66 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
     return { ok: blocked.length === 0, blocked };
   }
 
+  /**
+   * Audit optical Circle-of-Confusion (`cocPx`) across all visible 3D entities on the live page at `time`.
+   */
+  function auditFrameDof(time = 0, auditOpts = {}) {
+    const host = cinema._H;
+    if (!host || !host.scene) return { ok: true, issues: [], entities: [], slab: null, skipped: 'no-harness' };
+    const st = evaluate(time);
+    return auditSceneDof(host, st, auditOpts);
+  }
+
+  /**
+   * Scan optical DoF / blur across shots (`samplesPerShot` timestamps per shot), optionally stepping the harness clock
+   * via `stepTo(t)` so animated character poses, props, and visibility flags match each frame!
+   */
+  function checkDof({ samplesPerShot = 3, ranges = null, stepTo = null, ...auditOpts } = {}) {
+    const host = cinema._H;
+    if (!host || !host.scene) return { ok: true, issues: [], shotReports: [], skipped: 'no-harness' };
+    const inRange = (t) => !ranges || ranges.some(([a, b]) => t >= a - 1e-4 && t <= b + 1e-4);
+    const issues = [];
+    const shotReports = [];
+    for (const sh of shots) {
+      const midT = sh.start + sh.duration * 0.5;
+      if (!inRange(midT)) continue;
+      const sampleUs = samplesPerShot <= 1
+        ? [0.5]
+        : Array.from({ length: samplesPerShot }, (_, k) => 0.16 + (0.68 * k) / Math.max(1, samplesPerShot - 1));
+      const shotIssues = [];
+      let worstCocPx = 0;
+      let lastAudit = null;
+      for (const u of sampleUs) {
+        const t = sh.start + sh.duration * u;
+        if (typeof stepTo === 'function') stepTo(t);
+        const rep = auditFrameDof(t, auditOpts);
+        lastAudit = rep;
+        for (const ent of rep.entities) {
+          if (ent.role === 'actor' || ent.role === 'heroProp' || ent.role === 'subject') {
+            worstCocPx = Math.max(worstCocPx, ent.maxCocPx);
+          }
+        }
+        for (const iss of rep.issues) {
+          // Deduplicate same kind + label within the same shot (keep worst CoC instance)
+          const prev = shotIssues.find((p) => p.kind === iss.kind && p.label === iss.label);
+          if (!prev) shotIssues.push(iss);
+          else if (iss.cocPx > prev.cocPx) Object.assign(prev, iss);
+        }
+      }
+      issues.push(...shotIssues);
+      shotReports.push({
+        shotId: sh.id,
+        start: sh.start,
+        end: sh.end,
+        ok: shotIssues.length === 0,
+        worstSubjectCocPx: +worstCocPx.toFixed(2),
+        slab: lastAudit?.slab || null,
+        issues: shotIssues,
+      });
+    }
+    return { ok: issues.length === 0, issues, shotReports };
+  }
+
   /** Attach this cinema sequencer to a 3D `createHarness()` instance `H`. */
   function attach(targetH) {
     cinema._H = targetH;
@@ -682,6 +1210,8 @@ export function createCinema(harnessOrOpts = {}, maybeOpts = null) {
     rackFocus,
     checkContinuity: verifyContinuity,
     checkSightlines,
+    auditFrameDof,
+    checkDof,
     attach,
     _H: H,
   };

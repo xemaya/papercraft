@@ -2,8 +2,8 @@
 // Sheet 4 (`house_ending`, 195.0 - 300.0s, Bars 78-120, 42 bars) v2 Director's Cut:
 // - Act 6 (`act6_plaque`, 195.0 - 245.0s, 20 bars):
 //   1. Police escort shuffling red-nailed Old Mother; aged cedar wooden plaque (“娘 长命百岁”) drops onto the COMPLETELY
-//      UNOBSTRUCTED foreground floor apron propped at 38° toward the macro lens (Shots 6.1 - 6.3).
-//   2. NEW Golden-Hour Childhood Warm Memory Flashback (210.0 - 222.5s, Shots 6.4 - 6.5): Under a blooming sunlit apricot
+//      UNOBSTRUCTED foreground floor apron propped toward the macro lens (Shots 6.1 - 6.3).
+//   2. Golden-Hour Childhood Warm Memory Flashback (210.0 - 222.5s, Shots 6.4 - 6.5): Under a blooming sunlit apricot
 //      tree, 8-year-old Little Boy tiptoes up gifting the newly-carved plaque to his loving Young Mother, who hugs him tightly.
 //   3. Return to cold police strobe: Hitchcock Dolly-Zoom guilt breakdown, full confession, and Man, Wife & Son hauled out
 //      before the front wooden door folds shut (Shots 6.6 - 6.8).
@@ -23,14 +23,12 @@ import { createHarness } from '../harness.js';
 import { PLAN, A, LINES, FLATS, GAIN, PALETTE as C } from '../plan.js';
 import { SCORE } from '../score.js';
 import {
-  PLAQUE_FLOOR_POS,
+  PLAQUE_ROOT_POS,
   WARM_FB_POS,
   MOTHER_CENTER_POS,
   BRAZIER_POS,
   DRAWER_POS,
   WIPE_NAIL_POS,
-  FB_MURDER_POS,
-  FB_PLAQUE_TRAP_POS,
   shotsHouseEnding,
 } from '../shots.js';
 import {
@@ -87,13 +85,12 @@ export function buildHouseEnding() {
     wings: { pairs: 2, spreadX: 25, zStart: -11, zStep: 11, width: 12, height: 16 },
   });
 
-  // 1. Richly Furnished Living Room (x: -7.0..7.0, z: -4.0..3.4, tableOffsetX: 3.4 so foreground plaque zone [-0.55, 2.38] is 100% CLEAR!)
-  buildCutawayRoom(H, {
+  // 1. Richly Furnished Living Room (x: -7.0..7.0, z: -4.0..3.4)
+  const room = buildCutawayRoom(H, {
     x: 0, z: -0.4, w: 14.0, d: 7.4, wallH: 4.1,
     leftWall: true, rightWall: true, furnish: true, tableOffsetX: 3.5, seed: 711,
   });
 
-  // Hinged front entrance door on left threshold (-5.5, 2.4) — open during raid, folds shut at t = 243.6s!
   const frontDoor = H.popup(P2.shape.rect(2.0, 3.6), (P) => {
     P.gradient('#4f3c2f', '#3b2c22');
     P.layer((g) => {
@@ -104,9 +101,10 @@ export function buildHouseEnding() {
   }, { x: -5.5, z: 2.35, yaw: 0.28, level: true, startFlat: true, sight: false });
   frontDoor.group.position.y = 0.36;
   frontDoor.group.userData.allowOcclusion = true;
+  frontDoor.group.userData.dofLabel = '入户木门';
+  frontDoor.group.userData.dofRole = 'setPiece';
   H.cue(A.act6_plaque + 48.6, () => H.fold(frontDoor, true));
 
-  // Low chest of drawers (矮柜) at (2.85, -1.75) containing the blood-stained hemp rope
   const cabinet = H.popup(P2.shape.rect(2.3, 1.55), (P) => {
     P.gradient('#594132', '#422f24');
     P.deboss((rg) => {
@@ -122,36 +120,29 @@ export function buildHouseEnding() {
   }, { x: 2.85, z: -1.75, yaw: -0.15, level: true, sight: false });
   cabinet.group.position.y = 0.36;
   cabinet.group.userData.allowOcclusion = true;
+  cabinet.group.userData.dofLabel = '矮抽屉柜';
+  cabinet.group.userData.dofRole = 'setPiece';
 
-  // Hero Props:
-  // - Brazier registers H.lampLights[0] internally
   const brazier = createCharcoalBrazier(H, { x: BRAZIER_POS[0], z: BRAZIER_POS[2], seed: 881 });
   brazier.group.position.y = 0.36;
   const rope = createBloodiedRope(H, { seed: 911 });
 
-  // Unobstructed 38°-propped Carved Cedar Wooden Plaque in completely clear center-foreground apron!
-  const plaque = createWoodenPlaque(H, { x: PLAQUE_FLOOR_POS[0], z: PLAQUE_FLOOR_POS[2], scale: 1.22, seed: 851 });
+  const plaque = createWoodenPlaque(H, { x: PLAQUE_ROOT_POS[0], z: PLAQUE_ROOT_POS[2], scale: 1.22, seed: 851 });
   plaque.root.position.y = 0.36;
 
-  // Upright 3D Hand Stage for Shot 7.3 Wiping Off the Red Nails
   const uprightWipeStage = createUprightNailStage(H, {
     x: WIPE_NAIL_POS[0], y: WIPE_NAIL_POS[1], z: WIPE_NAIL_POS[2], yaw: 0, seed: 825,
   });
 
-  // Additional controllable lamps:
-  // lampLights[1]: Police red/blue strobe outside front door
-  // lampLights[2]: Dedicated warm spotlight on the fallen Wooden Plaque so it gleams legibly
-  // lampLights[3]: Golden afternoon sun lamp over Warm Childhood Flashback Veranda
-  // lampLights[4]: Stark white overhead lamp over Murder Flashback Stage
   H.lamp(-6.0, 2.8, 2.4, 1.6, 15);
-  H.lamp(PLAQUE_FLOOR_POS[0], 2.6, PLAQUE_FLOOR_POS[2] + 1.1, 1.2, 6.5);
+  H.lamp(PLAQUE_ROOT_POS[0], 2.6, PLAQUE_ROOT_POS[2] + 1.1, 1.2, 6.5);
   H.lamp(WARM_FB_POS[0] - 0.5, 4.4, WARM_FB_POS[2] + 1.8, 1.8, 14);
   H.lamp(2.5, 4.4, -10.2, 1.5, 16);
 
   const putTree = makeDeadTreeFactory(H, 731);
   const putShrub = makeShrubFactory(H, 741, '#3e463d', '#525c50');
   for (const [x, z] of [[-14, -8], [14, -8], [-17, 1], [17, 1]]) putTree(x, z);
-  for (const [x, z] of [[-10.5, 3.8], [10.5, 3.8]]) {
+  for (const [x, z] of [[-12.5, -5.2], [12.5, -5.2]]) {
     const sh = putShrub(x, z);
     sh.group.userData.allowOcclusion = true;
   }
@@ -165,7 +156,7 @@ export function buildHouseEnding() {
   const cop2 = createPolice(H, 541);
   H.scene.add(man.root, wife.root, son.root, mother.root, cop1.root, cop2.root);
 
-  // 3. NEW GOLDEN-HOUR CHILDHOOD WARM MEMORY DIORAMA (`warmFbGroup` at WARM_FB_POS = [-4.2, 1.75, -11.5], 210.0 - 222.5s!)
+  // 3. GOLDEN-HOUR CHILDHOOD WARM MEMORY DIORAMA (`warmFbGroup` at WARM_FB_POS = [-4.2, 1.75, -11.5], 210.0 - 222.5s!)
   const warmFbGroup = new H.THREE.Group();
   warmFbGroup.visible = false;
   H.scene.add(warmFbGroup);
@@ -175,17 +166,14 @@ export function buildHouseEnding() {
     glowColor: C.warmSun, glow: 0.45,
     paint: (P) => {
       P.gradient('#ffe8b8', '#f2b86e');
-      // Golden afternoon sun disc & warm blooming paper apricot branch!
       P.glow((gc) => { gc.beginPath(); gc.arc(-2.6, 3.8, 1.15, 0, Math.PI * 2); gc.fill(); });
       P.layer((g) => {
         g.fillStyle = '#5e402c';
         D.poly(g, [[-5.2, 4.4], [-1.2, 3.5], [-1.4, 3.3], [-5.2, 4.0]]);
-        // Warm golden-pink paper blossoms
         g.fillStyle = '#fff3db';
         for (const [bx, by, br] of [[-3.8, 4.1, 0.28], [-2.9, 3.9, 0.32], [-2.1, 3.7, 0.26], [-1.3, 3.5, 0.24]]) {
           g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
         }
-        // Sunlit wooden home porch rail at bottom
         g.fillStyle = '#8f623d';
         g.fillRect(-5.2, 0, 10.4, 0.48);
       }, '#8f623d', { depth: 0.65 });
@@ -193,6 +181,8 @@ export function buildHouseEnding() {
     },
   });
   warmBackdrop.position.set(WARM_FB_POS[0], 0, -12.7);
+  warmBackdrop.userData.dofLabel = '暖阳儿时背景幕';
+  warmBackdrop.userData.dofRole = 'backdrop';
   warmFbGroup.add(warmBackdrop);
   H.glowing(warmBackdrop);
 
@@ -210,29 +200,35 @@ export function buildHouseEnding() {
     paint: (P) => { P.gradient('#e3dcd0', '#bfb5a2'); P.felt(0.6); },
   });
   crimeBackdrop.position.set(3.0, 0, -12.8);
+  crimeBackdrop.userData.dofLabel = '惨白真相背景幕';
+  crimeBackdrop.userData.dofRole = 'backdrop';
   crimeFbGroup.add(crimeBackdrop);
 
   const fbSonFlee = createSon(H, 963);
+  fbSonFlee.root.userData.dofLabel = '逃跑的孙子';
   const fbGirl = createLittleGirl(H, { flatOnGround: true, seed: 967 });
+  fbGirl.root.userData.dofLabel = '晕厥的小女孩';
   const fbMomKiller = createOldMother(H, 971);
+  fbMomKiller.root.userData.dofLabel = '补刀的老母亲';
   const tautRope = makeCard(P2.shape.rect(1.22, 0.1), {
     paper: H.paper, thickness: 0.05, edgeWidth: 0.03, pxPerUnit: 64, seed: 975,
     paint: (P) => { P.fill(C.crimsonDark); },
   });
+  tautRope.userData.dofLabel = '勒颈麻绳';
+  tautRope.userData.dofRole = 'heroProp';
   const fbMomPlaque = createOldMother(H, 979);
+  fbMomPlaque.root.userData.dofLabel = '藏牌的老母亲';
   const fbMiniPlaque = makeCard(P2.shape.roundedRect(0.4, 0.62, 0.05), {
     paper: H.paper, thickness: 0.05, edgeWidth: 0.03, pxPerUnit: 80, seed: 983,
     paint: (P) => { P.fill('#a87446'); P.felt(0.45); },
   });
+  fbMiniPlaque.userData.dofLabel = '袖中算计木牌';
+  fbMiniPlaque.userData.dofRole = 'heroProp';
   crimeFbGroup.add(fbSonFlee.root, fbGirl.root, fbMomKiller.root, tautRope, fbMomPlaque.root, fbMiniPlaque);
 
-  // Foley cues (STRICTLY ZERO foley during 244.2 .. 250.8s false-ending dead silence!):
-  // 1. Wooden plaque hitting floor unobstructed at 201.7s
   H.cue(A.act6_plaque + 6.7,  () => H.recordFlap({ size: 0.42, up: false, pan: -0.1, distance: 2 }));
   H.cue(A.act6_plaque + 6.92, () => H.recordFlap({ size: 0.25, up: true, pan: -0.1, distance: 2 }));
-  // 2. AFTER 5.8s DEAD SILENCE: crisp paper head-card 180° flip snap at 253.8s (Act 7 + 8.8s)!
   H.cue(A.act7_truth + 8.8,  () => H.recordFlap({ size: 0.52, up: true, pan: 0, distance: 1.4 }));
-  // 3. Cabinet drawer sliding open at 263.0s (Act 7 + 18.0s)
   H.cue(A.act7_truth + 18.0, () => H.recordFlap({ size: 0.42, up: true, pan: 0.2, distance: 2 }));
 
   const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 79, wind: [0.18, 0.08] });
@@ -243,7 +239,15 @@ export function buildHouseEnding() {
     const inWarmFb = t >= A.act6_plaque + 15.0 && t < A.act6_plaque + 27.5;     // 210.0 - 222.5s
     const inCrimeFb = t >= A.act7_truth + 25.0 && t < A.act7_truth + 40.0;     // 270.0 - 285.0s
     const inWipeCloseup = t >= A.act7_truth + 12.5 && t < A.act7_truth + 17.5; // 257.5 - 262.5s
-    const inFalseEndingSilence = inAct7 && t < A.act7_truth + 5.8;             // 245.0 - 250.8s (5.8s stillness!)
+    const inFalseEndingSilence = inAct7 && t < A.act7_truth + 5.8;             // 245.0 - 250.8s
+    const hidePresent = inWarmFb || inCrimeFb || inWipeCloseup;
+
+    // Crucial DoF isolation: hide present-time room walls & furniture during flashbacks and macro hand stage
+    // so the z = -4.05 room back wall never blocks the z = -11.5 flashback cameras!
+    room.setVisible(!hidePresent);
+    frontDoor.group.visible = !hidePresent;
+    cabinet.group.visible = !hidePresent;
+    brazier.group.visible = !hidePresent;
 
     warmFbGroup.visible = inWarmFb;
     crimeFbGroup.visible = inCrimeFb;
@@ -262,7 +266,6 @@ export function buildHouseEnding() {
       H.mixMood('falseEndingDim', 'brazierCalm', smooth(A.act7_truth + 5.8, A.act7_truth + 11.5, t));
     }
 
-    // Practical Lamps: [0] brazier, [1] police strobe, [2] plaque spot, [3] warm childhood sun, [4] crime flashback
     const flick = 0.84 + 0.16 * Math.sin(t * 11.3) + 0.08 * Math.cos(t * 17.7);
     const ropeFlare = 1 + 1.1 * pulse(A.act7_truth + 21.2, A.act7_truth + 24.8, t, 0.5);
     if (H.lampLights[0]) {
@@ -289,15 +292,15 @@ export function buildHouseEnding() {
       mode: inWipeCloseup ? 'wipe' : 'idle',
     });
 
-    // 3. Unobstructed Fallen Wooden Plaque (“娘 长命百岁”): slips out at 201.6s (Act 6 + 6.6s) into clear foreground!
+    // 3. Unobstructed Fallen Wooden Plaque (“娘 长命百岁”)
     const plaqueVisible = !inAct7 && !inWarmFb && t >= A.act6_plaque + 6.6;
     plaque.root.visible = plaqueVisible;
     if (plaqueVisible) {
       const dropK = smooth(A.act6_plaque + 6.6, A.act6_plaque + 7.1, t);
-      plaque.root.position.set(PLAQUE_FLOOR_POS[0], lerp(1.45, 0.36, dropK), lerp(1.65, PLAQUE_FLOOR_POS[2], dropK));
+      plaque.root.position.set(PLAQUE_ROOT_POS[0], lerp(1.45, 0.36, dropK), lerp(1.65, PLAQUE_ROOT_POS[2], dropK));
     }
 
-    // 4. Blood-Stained Hemp Rope: pulled from drawer (263.0s) -> dropped into glowing brazier (266.2s) -> shrinks to ash (290s)
+    // 4. Blood-Stained Hemp Rope
     const showRope = inAct7 && !inCrimeFb && !inWipeCloseup && t >= A.act7_truth + 18.0 && t < A.act7_truth + 45.5;
     rope.root.visible = showRope;
     if (showRope) {
@@ -339,51 +342,51 @@ export function buildHouseEnding() {
     // 6. Stark White Crime Flashback Choreography (270.0 - 285.0s)
     if (inCrimeFb) {
       const cu = t - (A.act7_truth + 25.0);
-      // Tableau A (FB_MURDER_POS = [0.8, 1.65, -11.5], 270.0 - 277.5s): Grandson flees waking girl; erect Old Mother steps up with rope!
-      const sonFlee = smooth(0.4, 3.0, cu);
-      fbSonFlee.pose({
-        x: lerp(0.35, -2.2, sonFlee), y: 0, z: -11.3,
-        facing: -1, walk: pulse(0.4, 3.0, cu, 0.3) * 0.9,
-      });
-      fbGirl.root.position.set(0.95, 0.02, -11.55);
-      // Girl stirs/twitches faintly before the Old Mother steps up with the rope!
-      fbGirl.card.rotation.z = 0.42 + 0.11 * Math.sin(cu * 9.5) * pulse(1.5, 4.2, cu, 0.3);
-      const killerStep = smooth(2.6, 4.8, cu);
-      fbMomKiller.pose({
-        x: lerp(2.45, 1.22, killerStep), y: 0, z: -11.45,
-        yaw: -0.22, hunch: 0.02,
-        crouch: smooth(4.6, 5.8, cu) * 0.48,
-        revealTruth: 1,
-        raiseHands: smooth(4.4, 5.8, cu) * 0.9,
-      });
-      tautRope.visible = cu >= 3.8;
-      tautRope.position.set(1.04, 0.86, -11.32);
+      const inTabA = cu < 7.5;
+      fbSonFlee.root.visible = fbGirl.root.visible = fbMomKiller.root.visible = inTabA;
+      tautRope.visible = inTabA && cu >= 3.8;
+      fbMomPlaque.root.visible = fbMiniPlaque.visible = !inTabA;
 
-      // Tableau B (FB_PLAQUE_TRAP_POS = [5.4, 1.95, -11.5], 277.5 - 285.0s): Coldly tucking the plaque loose into her cuff, then faking hunch!
-      const tuckK = smooth(8.0, 11.2, cu);
-      const fakeSenileAgain = smooth(12.2, 14.2, cu);
-      fbMomPlaque.pose({
-        x: 5.4, y: 0, z: -11.45,
-        yaw: 0.0,
-        hunch: lerp(0.0, 0.9, fakeSenileAgain),
-        revealTruth: 1 - fakeSenileAgain,
-        raiseHands: 0.55 * (1 - fakeSenileAgain),
-      });
-      fbMiniPlaque.position.set(lerp(6.05, 4.98, tuckK), lerp(1.3, 1.56, tuckK), -11.26);
-      fbMiniPlaque.rotation.z = lerp(0.22, -0.34, tuckK);
+      if (inTabA) {
+        const sonFlee = smooth(0.4, 3.0, cu);
+        fbSonFlee.pose({
+          x: lerp(0.35, -2.2, sonFlee), y: 0, z: -11.3,
+          facing: -1, walk: pulse(0.4, 3.0, cu, 0.3) * 0.9,
+        });
+        fbGirl.root.position.set(0.95, 0.02, -11.55);
+        fbGirl.card.rotation.z = 0.42 + 0.11 * Math.sin(cu * 9.5) * pulse(1.5, 4.2, cu, 0.3);
+        const killerStep = smooth(2.6, 4.8, cu);
+        fbMomKiller.pose({
+          x: lerp(2.45, 1.22, killerStep), y: 0, z: -11.45,
+          yaw: -0.22, hunch: 0.02,
+          crouch: smooth(4.6, 5.8, cu) * 0.48,
+          revealTruth: 1,
+          raiseHands: smooth(4.4, 5.8, cu) * 0.9,
+        });
+        tautRope.position.set(1.04, 0.86, -11.32);
+      } else {
+        const tuckK = smooth(8.0, 11.2, cu);
+        const fakeSenileAgain = smooth(12.2, 14.2, cu);
+        fbMomPlaque.pose({
+          x: 5.4, y: 0, z: -11.45,
+          yaw: 0.0,
+          hunch: lerp(0.0, 0.9, fakeSenileAgain),
+          revealTruth: 1 - fakeSenileAgain,
+          raiseHands: 0.55 * (1 - fakeSenileAgain),
+        });
+        fbMiniPlaque.position.set(lerp(6.05, 4.98, tuckK), lerp(1.3, 1.56, tuckK), -11.26);
+        fbMiniPlaque.rotation.z = lerp(0.22, -0.34, tuckK);
+      }
     }
 
     // 7. Present-Time Puppets Choreography
-    const hidePresent = inWarmFb || inCrimeFb || inWipeCloseup;
     if (hidePresent) {
       man.root.visible = wife.root.visible = son.root.visible = mother.root.visible = cop1.root.visible = cop2.root.visible = false;
     } else if (!inAct7) {
-      // ACT 6 PRESENT: Escort -> Plaque Drop (6.6s) -> [Warm FB 15..27.5s] -> Dolly-Zoom Breakdown (27.5s) -> Arrest Exit (43..48.5s)
       const u = t - A.act6_plaque;
       const arrestExit = smooth(43.0, 48.2, u);
       const gone = u >= 48.5;
 
-      // Old Mother escorted to (-0.45, 1.35) where plaque drops onto clear foreground (-0.55, 2.38), then steps back to center (0.2, 0.25)
       mother.root.visible = true;
       const momFwd = smooth(0.5, 6.5, u);
       const momCenter = smooth(39.0, 44.5, u);
@@ -397,7 +400,7 @@ export function buildHouseEnding() {
         revealTruth: 0,
         redNails: true,
         showPinwheel: false,
-        senileTime: gone ? 0 : t, // Stops rocking the instant the door shuts!
+        senileTime: gone ? 0 : t,
         shuffle: pulse(0.5, 6.5, u, 0.4),
       });
 
@@ -441,7 +444,6 @@ export function buildHouseEnding() {
         });
       }
 
-      // Keep cops slightly left (-1.75, -2.75) so center-foreground plaque at (-0.55, 2.38) has ZERO occlusion!
       cop1.root.visible = cop2.root.visible = !gone;
       if (!gone) {
         const toFamily = smooth(32.0, 36.0, u);
@@ -465,10 +467,6 @@ export function buildHouseEnding() {
         });
       }
     } else {
-      // ACT 7 PRESENT:
-      // u = 0.0 .. 5.8s (245.0 - 250.8s): 100% STILL & SILENT FALSE ENDING!
-      // u = 5.8 .. 8.6s (250.8 - 253.6s): Spine slowly straightens vertebra by vertebra!
-      // u = 8.8 .. 9.5s (253.8 - 254.5s): Head card snaps 180° to icy razor-eyed clarity!
       man.root.visible = wife.root.visible = son.root.visible = cop1.root.visible = cop2.root.visible = false;
       mother.root.visible = true;
       const u = t - A.act7_truth;

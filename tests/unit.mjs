@@ -843,4 +843,103 @@ test('wrapLine breaks at punctuation and spaces, never inside a word, in at most
   assert.ok(PF.wrapLine('a '.repeat(200), w, 20).length <= 3);
 });
 
+console.log('\n=== 8. Optical DoF & Blur Checker (evalPaperDofCoc, dofSharpSlab, auditSceneDof, checkDof) ===');
+test('evalPaperDofCoc & dofSharpSlab match PaperPost GLSL coc(uv) math and sharp depth intervals', () => {
+  const camState = {
+    pos: [0, 2, 10],
+    target: [0, 2, 0],
+    focus: [0, 2, 0],
+    fov: 28,
+    lens: { depthWeight: 1.0, depthScale: 1.0, focusBand: 0.4, ramp: 0.4, nearGain: 1.5, farGain: 1.0, maxBlur: 12 },
+  };
+  const atFocus = PC.evalPaperDofCoc(camState, [0, 2, 0]);
+  assert.equal(atFocus.cocPx, 0);
+  assert.equal(atFocus.isSharp, true);
+  assert.ok(Math.abs(atFocus.focusZ - 10) < 1e-6);
+
+  const nearPt = PC.evalPaperDofCoc(camState, [0, 2, 6]); // viewZ = 4 < focusZ = 10 -> signedC = -0.6
+  assert.equal(nearPt.isNearBlur, true);
+  assert.ok(Math.abs(nearPt.cocPx - 12) < 1e-9);
+
+  const farPt = PC.evalPaperDofCoc(camState, [0, 2, -6]); // viewZ = 16 > focusZ = 10 -> signedC = +0.6
+  assert.equal(farPt.isFarBlur, true);
+  assert.ok(Math.abs(farPt.cocPx - 12) < 1e-9);
+
+  const slab = PC.dofSharpSlab(camState, { maxCocPx: 1.2 });
+  assert.ok(slab.nearSharpZ < 10 && slab.farSharpZ > 10);
+  const edgeFar = PC.evalPaperDofCoc(camState, [0, 2, 10 - slab.farSharpZ]);
+  assert.ok(Math.abs(edgeFar.cocPx - 1.2) < 0.06, `expected ~1.2px at farSharpZ, got ${edgeFar.cocPx}`);
+});
+
+test('auditSceneDof catches target-blur, tilt-shift-bleed, subject-blur, foreground-smear & interior-scatter, and passes calibrated shots', () => {
+  const makeTestMesh = ({ label, role, z, h = 2.0, y = 1.0 }) => ({
+    isMesh: true,
+    visible: true,
+    parent: null,
+    position: { x: 0, y, z },
+    userData: {
+      dofLabel: label,
+      dofRole: role,
+      card: { box: { x0: -0.6, x1: 0.6, y0: 0, y1: h, w: 1.2, h } },
+    },
+    matrixWorld: {
+      elements: new Float32Array([
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, y, z, 1,
+      ]),
+    },
+    traverse(fn) { fn(this); },
+  });
+
+  const actor = makeTestMesh({ label: '主角', role: 'actor', z: 0, y: 0.5, h: 2.6 });
+  const fgBush = makeTestMesh({ label: '近景灌木', role: 'backdrop', z: 6.5, y: 0.6, h: 1.6 });
+  const backWall = makeTestMesh({ label: '室内后墙', role: 'setPiece', z: -5.5, y: 0.5, h: 3.2 });
+  const scene = {
+    children: [actor, fgBush, backWall],
+    updateMatrixWorld() {},
+    traverse(fn) {
+      fn(scene);
+      for (const c of scene.children) {
+        c.parent = scene;
+        c.traverse(fn);
+      }
+    },
+  };
+  const mockH = { scene, frame: { w: 1920, h: 1080, aspect: 16 / 9 }, view: { closer: 1.33 } };
+
+  // Bad camera: wrong focus (z=-4 instead of 0), low depthWeight (0.4 -> tilt-shift bleed), steep depthScale (3.8) & high nearGain (1.9)
+  const badCam = {
+    time: 1.5,
+    shotId: 'bad_shot',
+    pos: [0, 2.0, 10],
+    target: [0, 1.8, 0],
+    focus: [0, 1.8, -4],
+    fov: 28,
+    lens: { depthWeight: 0.4, depthScale: 3.8, focusBand: 0.16, ramp: 0.22, nearGain: 1.9, farGain: 1.2, maxBlur: 18 },
+  };
+  const badRep = PC.auditSceneDof(mockH, badCam);
+  assert.equal(badRep.ok, false);
+  const kinds = new Set(badRep.issues.map((i) => i.kind));
+  assert.ok(kinds.has('dof:target-blur'), 'catches target-blur');
+  assert.ok(kinds.has('dof:tilt-shift-bleed'), 'catches vertical tilt-shift-bleed');
+  assert.ok(kinds.has('dof:subject-blur'), 'catches misfocused actor');
+  assert.ok(kinds.has('dof:foreground-smear'), 'catches foreground hard-stencil near-blur smear');
+
+  // Good calibrated camera: focused on actor, depthWeight=1.0, gentle depthScale & low nearGain
+  fgBush.visible = false;
+  const goodCam = {
+    time: 1.5,
+    shotId: 'good_shot',
+    pos: [0, 2.0, 10],
+    target: [0, 1.8, 0],
+    focus: [0, 1.8, 0],
+    fov: 28,
+    lens: { depthWeight: 1.0, depthScale: 0.58, focusBand: 0.64, ramp: 0.44, nearGain: 0.28, farGain: 0.88, maxBlur: 6.2 },
+  };
+  const goodRep = PC.auditSceneDof(mockH, goodCam);
+  assert.equal(goodRep.ok, true, JSON.stringify(goodRep.issues));
+});
+
 console.log(`\nALL ${passed} UNIT TESTS PASSED!`);

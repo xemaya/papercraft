@@ -60,13 +60,11 @@ export function buildSplitPanic() {
   // 1. Contiguous Street-to-Courtyard Ground Sheet
   H.printGround(({ g, ppu, X, Z, rnd: r, washes, torn, drifts }) => {
     washes([C.asphalt, C.asphaltDark, '#434a56']);
-    // Courtyard & house stone apron on x > -4.2
     torn([[-4.2, -14], [22, -14], [22, 12], [-4.2, 12]], '#6d6558');
     drifts((px, py) => {
       g.fillStyle = r() < 0.5 ? 'rgba(28,34,46,0.36)' : 'rgba(198,192,180,0.26)';
       g.beginPath(); g.arc(px, py, (0.08 + r() * 0.13) * ppu, 0, Math.PI * 2); g.fill();
     }, { n: 5000 });
-    // Wet street curb & stepping stones up to front gate (-4.0, 1.0)
     g.fillStyle = '#8b887f';
     g.fillRect(X(-26), Z(2.4), 22 * ppu, 0.22 * ppu);
   });
@@ -85,48 +83,45 @@ export function buildSplitPanic() {
   makeSuburbanBlock(H, { x: -15.8, z: -3.2, yaw: 0.04, w: 4.8, d: 3.4, wallH: 4.4, roofH: 1.5, wall: '#5f6470', lit: true, seed: 301 });
   makeSuburbanBlock(H, { x: -9.6,  z: -3.2, yaw: 0.02, w: 4.8, d: 3.4, wallH: 4.5, roofH: 1.6, wall: '#686d78', lit: true, seed: 303 });
 
-  // Low courtyard boundary wall & wooden gate pillar at x = -3.7 (bridging the lateral tilt-shift track into the house!)
   const gatePost = H.popup(P2.shape.rect(1.35, 2.45), (P) => {
     P.gradient('#635f58', '#494640');
     P.layer((g) => {
       g.fillStyle = C.timber;
       g.fillRect(0.22, 0, 0.42, 2.35);
-      g.fillStyle = '#d6cfc0'; // house nameplate
+      g.fillStyle = '#d6cfc0';
       g.fillRect(-0.35, 1.65, 0.34, 0.52);
     }, C.timber, { depth: 0.65 });
     P.felt(0.5);
-  }, { x: -3.65, z: 1.55, yaw: 0.12, level: true, sight: false });
+  }, { x: -3.65, z: 1.35, yaw: 0.12, level: true, sight: false });
   gatePost.group.userData.allowOcclusion = true;
+  gatePost.group.userData.dofLabel = '院门石柱';
+  gatePost.group.userData.dofRole = 'setPiece';
 
   const putTree = makeDeadTreeFactory(H, 311);
   const putShrub = makeShrubFactory(H, 321, '#3d4740', '#505c53');
   for (const [x, z] of [[-19.5, -7.5], [-12.6, -8.2], [-6.2, -8.0], [13.5, -8.2], [16.5, -2.5]]) putTree(x, z);
-  for (const [x, z] of [[-18.0, 3.8], [-12.2, 4.0], [-5.4, 3.2], [11.8, 3.6]]) {
+  for (const [x, z] of [[-18.8, -5.8], [-12.6, -5.8], [-6.0, -5.6], [12.4, -4.8]]) {
     const sh = putShrub(x, z, { scale: 0.9 });
     sh.group.userData.allowOcclusion = true;
   }
 
-  // Dynamic Police Lights & Interior Hallway Lamp:
-  // lampLights[0]: Moving street police red/blue strobe following officers
-  // lampLights[1]: Police red/blue window slash inside living room (grows stronger as police approach!)
-  // lampLights[2]: Warm interior lamp over Old Mother's tatami corner
   H.lamp(-14.0, 3.2, 2.5, 1.6, 16);
   H.lamp(0.2,   2.8, 0.8, 1.0, 13);
   H.lamp(7.2,   3.1, -0.2, 1.15, 8);
 
   const cop1 = createPolice(H, 511);
   const cop2 = createPolice(H, 521);
-  const neighbor = createNeighbor(H, 535); // Next-door neighbor pointing toward corner house in Shot 4.4
+  const neighbor = createNeighbor(H, 535);
+  neighbor.root.userData.dofLabel = '隔壁邻居';
+  neighbor.root.userData.dofRole = 'actor';
   H.scene.add(cop1.root, cop2.root, neighbor.root);
 
   // 3. Richly Furnished Family Living Room (x: -2.8 .. +10.0, centered at x = 3.6, z = -0.6, deckY = 0.36)
-  // Low window-wall on left threshold so Husband can peek out at approaching police while lateral camera glides right over!
-  buildCutawayRoom(H, {
+  const room = buildCutawayRoom(H, {
     x: 3.6, z: -0.6, w: 12.8, d: 7.2, wallH: 4.1,
     leftWall: false, rightWall: true, furnish: true, tableOffsetX: 2.3, seed: 341,
   });
 
-  // Left-side half-height window sill & lattice frame at x = -2.65 (Husband peeks over it!)
   const leftWindowWall = H.popup(P2.shape.rect(4.8, 1.35), (P) => {
     P.gradient('#6b5340', '#4f3c2e');
     P.deboss((rg) => { rg.lineWidth = 0.04; rg.strokeRect(-2.1, 0.15, 4.2, 0.98); }, { depth: 0.75 });
@@ -134,8 +129,9 @@ export function buildSplitPanic() {
   }, { x: -2.65, z: -0.3, yaw: Math.PI * 0.48, level: true, sight: false });
   leftWindowWall.group.position.y = 0.36;
   leftWindowWall.group.userData.allowOcclusion = true;
+  leftWindowWall.group.userData.dofLabel = '左窗矮墙';
+  leftWindowWall.group.userData.dofRole = 'setPiece';
 
-  // Vanity Dressing Table (x = 1.6, z = -2.3) with gleaming mirror & crimson lipstick prop
   const vanity = H.popup(P2.shape.rect(1.85, 1.55), (P) => {
     P.gradient('#5c4638', '#453328');
     P.layer((g) => {
@@ -146,6 +142,8 @@ export function buildSplitPanic() {
   }, { x: 1.6, z: -2.35, yaw: 0.08, level: true, sight: false });
   vanity.group.position.y = 0.36;
   vanity.group.userData.allowOcclusion = true;
+  vanity.group.userData.dofLabel = '梳妆台';
+  vanity.group.userData.dofRole = 'setPiece';
 
   const vanityLipstick = makeCard(P2.shape.rect(0.15, 0.38), {
     paper: H.paper, thickness: 0.05, edgeWidth: 0.02, pxPerUnit: 80, seed: 785,
@@ -156,9 +154,10 @@ export function buildSplitPanic() {
     },
   });
   vanityLipstick.position.set(2.05, 1.24, -2.18);
+  vanityLipstick.userData.dofLabel = '梳妆台口红';
+  vanityLipstick.userData.dofRole = 'heroProp';
   H.scene.add(vanityLipstick);
 
-  // Zero-Clipping Animated Gaming TV Rig inside room (x = 3.5, z = -2.2, angled toward seated Son at 4.8, -1.2)
   const tvRig = createGamingTVRig(H, { x: 3.4, y: 0.36, z: -2.25, yaw: 0.46, seed: 675 });
 
   // Rebuilt Upright 3D Sculpted Hand & Gold-Crimson Lipstick Stage (visible solely during Shots 5.3 & 5.4: 170.0 - 182.5s!)
@@ -172,7 +171,6 @@ export function buildSplitPanic() {
   const mother = createOldMother(H, 421);
   H.scene.add(man.root, wife.root, son.root, mother.root);
 
-  // Escalating door-knocking foley cues: distant neighbor (117s) -> next door (133.5s) -> thunderous pounding on OUR door (190.4s)!
   for (const [kt, sz, dist] of [
     [A.act4_split + 1.8, 0.42, 7], [A.act4_split + 2.2, 0.42, 7],
     [A.act4_split + 18.2, 0.58, 4.5], [A.act4_split + 18.55, 0.58, 4.5],
@@ -189,7 +187,6 @@ export function buildSplitPanic() {
     // Shots 5.3 & 5.4 occupy Bars 68-73 -> 170.0s .. 182.5s (Act 5 + 15.0s .. 27.5s)
     const inNailCloseup = t >= A.act5_red_nails + 15.0 && t < A.act5_red_nails + 27.5;
 
-    // Escalating Police Strobe Pressure: closer in Act 4 (0 -> 1), max intensity at 190s door pounding!
     const approach = smooth(A.act4_split, A.act4_split + 40.0, t);
     const raidPulse = 0.5 + 0.5 * Math.sin(t * (7.5 + approach * 3.0));
     H.mixMood('tenseHouse', 'policeRaid', lerp(0.25, 0.85, approach));
@@ -205,11 +202,15 @@ export function buildSplitPanic() {
       H.lampLights[1].intensity = inNailCloseup ? 0.6 : lerp(1.0, 5.2, approach) + doorPound;
     }
 
-    // Live TV screen animation (dimmed during upright nail diorama close-up so background stays dark)
+    // Hide living room walls/furniture behind the dedicated dark-velvet macro diorama stage during Shots 5.3 & 5.4
+    room.setVisible(!inNailCloseup);
+    leftWindowWall.group.visible = !inNailCloseup;
+    vanity.group.visible = !inNailCloseup;
+    gatePost.group.visible = !inNailCloseup;
+
     tvRig.root.visible = !inNailCloseup;
     if (!inNailCloseup) tvRig.update(t, true);
 
-    // Upright 3D Hand & Lipstick Hero Stage (170.0 - 182.5s: paintedCount sweeps 0 -> 5 across all 5 sculpted nails!)
     const paintProgress = smooth(A.act5_red_nails + 15.3, A.act5_red_nails + 27.0, t) * 5.0;
     uprightNailStage.setState({
       visible: inNailCloseup,
@@ -218,16 +219,13 @@ export function buildSplitPanic() {
       trembleTime: t,
     });
 
-    // Vanity tabletop lipstick disappears once Wife grabs it at Act 5 + 3.0s
     vanityLipstick.visible = !inNailCloseup && t < A.act5_red_nails + 3.0;
 
-    // Exterior Police & Next-Door Neighbor choreography across Act 4's escalating cross-cuts
     const showPolice = !inAct5 && !inNailCloseup;
     cop1.root.visible = cop2.root.visible = showPolice;
     neighbor.root.visible = showPolice && t >= A.act4_split + 16.5 && t < A.act4_split + 24.0;
     if (showPolice) {
       const u = t - A.act4_split;
-      // Beat 1 (0..17s): Neighbor #1 (-15.5 -> -13.5); Beat 2 (17..32s): Neighbor #2 (-9.5 -> -8.2); Beat 3 (32..40s): Front Gate (-5.4 -> -3.9)!
       let cx = -14.8, walk = 0.4;
       if (u < 17.5) {
         cx = lerp(-15.6, -13.6, smooth(0.5, 7.0, u));
@@ -246,11 +244,9 @@ export function buildSplitPanic() {
       }
     }
 
-    // Interior Family Puppets
     man.root.visible = wife.root.visible = son.root.visible = mother.root.visible = !inNailCloseup;
     if (!inNailCloseup) {
       if (!inAct5) {
-        // Act 4: Man peeks nervously out left window; Wife clutches his arm & paces; Son games; Old Mother rocks & spins pinwheel!
         man.pose({
           x: 0.15, y: 0.36, z: 0.85,
           facing: -1, walk: 0, hunch: 0.26,
@@ -273,8 +269,6 @@ export function buildSplitPanic() {
           showPinwheel: true, senileTime: t,
         });
       } else {
-        // Act 5: Vanity conspiracy (0-7.5s) -> Man kneels before Mother with crimson lipstick (7.5-15s) ->
-        // [15-27.5s Upright Nail Stage] -> Mother wiggles 10 red nails beaming (27.5-35s) -> Police pound on door (35-40s)
         const u = t - A.act5_red_nails;
         const toMom = smooth(7.2, 10.5, u);
         const recoilDoor = smooth(34.8, 36.8, u);

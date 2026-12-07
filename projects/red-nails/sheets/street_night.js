@@ -90,14 +90,12 @@ export function buildStreetNight() {
    * - Bright self-luminous glowing phosphor screen + scanlines + crisp PITCH-BLACK (#07080c) shadow puppet figures
    *   directly in front of the glowing phosphor so when the TV clicks ON, the black silhouettes read razor-sharp!
    */
-  const makeLitShadowTV = (pos, screenTopCol, screenBotCol, drawBlackShadow, seed) => {
+  const makeLitShadowTV = (label, pos, screenTopCol, screenBotCol, drawBlackShadow, seed) => {
     const group = new H.THREE.Group();
-    // Dark concrete plinth + TV/window bezel frame
     const bezel = makeCard(P2.shape.roundedRect(2.85, 3.25, 0.12), {
       paper: H.paper, thickness: 0.12, edgeWidth: 0.06, pxPerUnit: 56, seed, back: 'kraft',
       paint: (P) => {
         P.gradient('#3c404a', '#262930');
-        // Dark TV housing & antenna/window trim
         P.layer((g) => {
           g.fillStyle = '#181a20';
           D.rect(g, -1.28, 1.02, 2.56, 2.02, 0.1);
@@ -108,7 +106,6 @@ export function buildStreetNight() {
     });
     group.add(bezel);
 
-    // Dark standby CRT screen (shown when TV is off)
     const offScreen = makeCard(P2.shape.roundedRect(2.24, 1.7, 0.08), {
       paper: H.paper, thickness: 0.03, edgeWidth: 0, pxPerUnit: 56, seed: seed + 1,
       paint: (P) => {
@@ -122,13 +119,11 @@ export function buildStreetNight() {
     offScreen.position.set(0, 1.18, 0.07);
     group.add(offScreen);
 
-    // Bright Self-Luminous TV Screen with CRT Scanlines + Stark Pitch-Black Shadow Silhouette!
     const litScreen = makeCard(P2.shape.roundedRect(2.24, 1.7, 0.08), {
       paper: H.paper, thickness: 0.035, edgeWidth: 0, pxPerUnit: 84, seed: seed + 2,
       glowColor: screenBotCol, glow: 1.85,
       paint: (P) => {
         P.gradient(screenTopCol, screenBotCol);
-        // Full-screen phosphor glow EXCEPT where the black shadow silhouette blocks the light!
         P.glow((gc) => {
           gc.fillStyle = '#ffffff';
           gc.fillRect(-1.12, 0, 2.24, 1.7);
@@ -136,10 +131,8 @@ export function buildStreetNight() {
           drawBlackShadow(gc);
         });
         P.draw((g) => {
-          // Subtle CRT horizontal scanlines
           g.fillStyle = 'rgba(12,14,22,0.16)';
           for (let yy = 0.04; yy < 1.68; yy += 0.07) g.fillRect(-1.12, yy, 2.24, 0.026);
-          // Pitch-black shadow-theatre silhouette figures (#06070a)
           g.fillStyle = '#06070a';
           drawBlackShadow(g);
         });
@@ -154,6 +147,8 @@ export function buildStreetNight() {
     group.add(light);
 
     const handle = H.popup(null, null, { node: group, height: 3.25, x: pos[0], z: pos[2], yaw: 0, level: true });
+    handle.group.userData.dofLabel = label;
+    handle.group.userData.dofRole = 'backdrop';
     handle.focusY = 2.05;
     H.glowing(handle.group);
 
@@ -161,6 +156,7 @@ export function buildStreetNight() {
       handle,
       setPower(level, t = 0) {
         const on = level > 0.08;
+        handle.group.userData.dofRole = on ? 'heroProp' : 'backdrop';
         litScreen.visible = on;
         offScreen.visible = !on;
         const crtFlicker = 0.88 + 0.12 * Math.sin(t * 23.0 + seed);
@@ -172,35 +168,32 @@ export function buildStreetNight() {
   };
 
   // Screen 1: Nagging wife waving bills & pointing accusingly
-  const tvWife = makeLitShadowTV(MEM_BOX_POS[0], '#ffd996', '#f2a65a', (g) => {
+  const tvWife = makeLitShadowTV('路边电视影窗1（妻子絮叨）', MEM_BOX_POS[0], '#ffd996', '#f2a65a', (g) => {
     g.fillRect(-1.12, 0, 2.24, 0.14);
     circle(g, -0.36, 1.24, 0.23);
-    circle(g, -0.58, 1.32, 0.11); // tight hair bun
+    circle(g, -0.58, 1.32, 0.11);
     D.poly(g, [[-0.66, 0.14], [-0.06, 0.14], [-0.18, 1.04], [-0.54, 1.04]]);
-    D.poly(g, [[-0.14, 0.94], [0.68, 1.16], [0.64, 1.04], [-0.14, 0.8]]); // sharp pointing arm
-    // Floating bill papers in her other hand
+    D.poly(g, [[-0.14, 0.94], [0.68, 1.16], [0.64, 1.04], [-0.14, 0.8]]);
     D.poly(g, [[0.42, 0.52], [0.78, 0.64], [0.72, 0.92], [0.36, 0.8]]);
   }, 401);
 
   // Screen 2: Shut-in son hunched with headset before an arcade screen inside the screen
-  const tvSon = makeLitShadowTV(MEM_BOX_POS[1], '#8cf0ff', '#38b6ff', (g) => {
+  const tvSon = makeLitShadowTV('路边电视影窗2（儿子沉迷）', MEM_BOX_POS[1], '#8cf0ff', '#38b6ff', (g) => {
     g.fillRect(-1.12, 0, 2.24, 0.14);
-    D.rect(g, 0.34, 0.32, 0.56, 0.84, 0.05); // inner monitor silhouette
+    D.rect(g, 0.34, 0.32, 0.56, 0.84, 0.05);
     D.rect(g, 0.52, 0.14, 0.18, 0.2, 0.02);
-    circle(g, -0.35, 0.98, 0.27); // oversized hood
+    circle(g, -0.35, 0.98, 0.27);
     D.poly(g, [[-0.82, 0.14], [-0.04, 0.14], [-0.12, 0.84], [-0.68, 0.78]]);
-    D.poly(g, [[-0.14, 0.64], [0.22, 0.56], [0.2, 0.46], [-0.16, 0.52]]); // controller hands
+    D.poly(g, [[-0.14, 0.64], [0.22, 0.56], [0.2, 0.46], [-0.16, 0.52]]);
   }, 411);
 
   // Screen 3: Wife towering & shoving the hunched old mother crouched over her bowl on the floor
-  const tvMother = makeLitShadowTV(MEM_BOX_POS[2], '#ffd28a', '#e8984a', (g) => {
+  const tvMother = makeLitShadowTV('路边电视影窗3（欺凌老母）', MEM_BOX_POS[2], '#ffd28a', '#e8984a', (g) => {
     g.fillRect(-1.12, 0, 2.24, 0.14);
-    // Towering wife on left
     circle(g, -0.48, 1.32, 0.21);
     circle(g, -0.68, 1.38, 0.1);
     D.poly(g, [[-0.74, 0.14], [-0.22, 0.14], [-0.32, 1.12], [-0.64, 1.12]]);
     D.poly(g, [[-0.26, 0.98], [0.25, 0.66], [0.19, 0.56], [-0.3, 0.86]]);
-    // Cowering hunched old mother on floor right + spilled bowl
     circle(g, 0.44, 0.66, 0.19);
     D.poly(g, [[0.14, 0.14], [0.82, 0.14], [0.7, 0.56], [0.26, 0.52]]);
     D.poly(g, [[-0.06, 0.14], [0.14, 0.14], [0.18, 0.25], [-0.1, 0.25]]);
@@ -214,12 +207,8 @@ export function buildStreetNight() {
     putTree(x, z, { scale: s });
   }
   const r = P2.rng(707);
-  for (let x = -38; x <= 36; x += 3.8) {
-    if (Math.abs(x - 6) > 2.4) putShrub(x + (r() - 0.5), -5.6 + (r() - 0.5) * 0.8, { scale: 0.75 + r() * 0.35 });
-    if (r() < 0.65) {
-      const fg = putShrub(x + 1.2, 5.2 + r() * 3.5, { scale: 0.85 + r() * 0.4 });
-      fg.group.userData.allowOcclusion = true;
-    }
+  for (let x = -38; x <= 36; x += 4.2) {
+    if (Math.abs(x - 6) > 2.6) putShrub(x + (r() - 0.5), -6.2 + (r() - 0.5) * 0.8, { scale: 0.75 + r() * 0.35 });
   }
 
   for (const lx of [-18.5, -6.5, 17.5]) {
@@ -232,7 +221,9 @@ export function buildStreetNight() {
       glowColor: C.streetLamp, glow: 1.2,
       paint: (P) => { P.fill('#454952'); P.glow((g) => D.rect(g, 0.28, 5.16, 0.42, 0.12, 0.03)); },
     });
-    H.popup(null, null, { node: card, height: 5.6, x: lx, z: -0.7, yaw: 0, level: true });
+    const lampH = H.popup(null, null, { node: card, height: 5.6, x: lx, z: -0.7, yaw: 0, level: true });
+    lampH.group.userData.dofLabel = '路边街灯';
+    lampH.group.userData.dofRole = 'backdrop';
     H.lamp(lx + 0.4, 5.0, -0.3, 0.85, 13);
   }
   createMissingPosterPole(H, { x: 6.0, z: -0.7, seed: 701 });
@@ -246,7 +237,6 @@ export function buildStreetNight() {
   for (let st = 1.2; st < 28.0; st += 1.25) {
     H.cue(st, () => H.recordStep({ surface: 'stone', foot: Math.round(st) & 1, pan: -0.1 }));
   }
-  // Subtle TV click-on foley snaps when each screen illuminates!
   for (const tvT of [12.3, 16.7, 20.4]) {
     H.cue(tvT, () => H.recordFlap({ size: 0.22, up: true, pan: 0.1, distance: 3 }));
   }
@@ -255,7 +245,6 @@ export function buildStreetNight() {
     const m = manStreetAt(t);
     man.pose({ ...m, showBriefcase: true, facing: 1 });
     H.mixMood('coldStreet');
-    // Click ON each roadside TV shadow-screen crisply as his inner monologue speaks of Wife, Son, and Old Mother
     const powers = [
       pulse(12.2, 17.8, t, 0.35),
       pulse(16.6, 22.0, t, 0.35),
