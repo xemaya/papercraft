@@ -90,53 +90,61 @@ export const LINES = [
   { t0: 26.1, t1: 29.6, ...SP.man, text: '妻子总骂她老不死，我也装作没看见。', x: 0.16, tilt: -0.006 },
   { t0: 30.2, t1: 35.2, ...SP.notice, text: '寻人：七岁女童，扎红头绳，傍晚于本街区走失。', x: 0.0, tilt: 0.005 },
 
-  // ---- Act 2: 庭院惊魂与痴呆老母亲 (40.0 - 85.0s, Sheet 2: house_courtyard) ----
-  { t0: A.act2_courtyard + 5.4,  t1: A.act2_courtyard + 9.2,  ...SP.wife, text: '啊——！院子里……院子里躺着个死丫头！', x: 0.24, tilt: -0.012 },
-  { t0: A.act2_courtyard + 15.4, t1: A.act2_courtyard + 19.0, ...SP.man,  text: '外面那个小女孩……是不是你干的？！', x: -0.22, tilt: 0.009 },
-  { t0: A.act2_courtyard + 19.5, t1: A.act2_courtyard + 23.3, ...SP.son,  text: '她自己跑进院子的，非哭着吵着要回家。', x: 0.24, tilt: -0.008 },
-  { t0: A.act2_courtyard + 23.8, t1: A.act2_courtyard + 28.0, ...SP.son,  text: '她不想和我玩，我嫌她太吵，就堵住她的嘴。', x: 0.22, tilt: -0.009 },
-  { t0: A.act2_courtyard + 28.5, t1: A.act2_courtyard + 32.2, ...SP.son,  text: '谁知道她那么不经捂，一下就不动了。', x: 0.24, tilt: -0.007 },
+  // ---- Act 2: 草丛后面 (40.0 - 85.0s, Sheet 2: house_courtyard) ----
+  { t0: A.act2_courtyard + 7.5,  t1: A.act2_courtyard + 10.9, ...SP.wife, text: '啊——！草丛里……草丛里躺着个孩子！', x: 0.24, tilt: -0.014 },
+  { t0: A.act2_courtyard + 13.0, t1: A.act2_courtyard + 16.2, ...SP.man,  text: '红头绳……是寻人启事上那个孩子。', x: -0.2, tilt: 0.008 },
+  { t0: A.act2_courtyard + 17.8, t1: A.act2_courtyard + 21.2, ...SP.man,  text: '外面那个小女孩……是不是你干的？！', x: -0.22, tilt: 0.009 },
+  { t0: A.act2_courtyard + 21.5, t1: A.act2_courtyard + 24.9, ...SP.son,  text: '她自己跑进院子的，非哭着吵着要回家。', x: 0.24, tilt: -0.008 },
+  { t0: A.act2_courtyard + 25.3, t1: A.act2_courtyard + 29.0, ...SP.son,  text: '她不想和我玩，我嫌她太吵，就堵住她的嘴。', x: 0.22, tilt: -0.009 },
+  { t0: A.act2_courtyard + 29.3, t1: A.act2_courtyard + 32.4, ...SP.son,  text: '谁知道她那么不经捂，一下就不动了。', x: 0.24, tilt: -0.007 },
   { t0: A.act2_courtyard + 32.8, t1: A.act2_courtyard + 36.8, ...SP.wife, text: '不能报警……报警咱儿子这辈子就全完了！', x: -0.2, tilt: 0.01 },
-  { t0: A.act2_courtyard + 38.2, t1: A.act2_courtyard + 42.2, ...SP.mother, text: '嘿嘿……风车转转……好玩呀……', x: 0.14, tilt: -0.01 },
+  { t0: A.act2_courtyard + 38.6, t1: A.act2_courtyard + 42.4, ...SP.mother, text: '嘿嘿……风车转转……好玩呀……', x: 0.14, tilt: -0.01 },
 
-  // ---- Act 3: 雨夜抛尸 (85.0 - 115.0s, Sheet 2: house_courtyard) ----
+  // ---- Act 3: 雨夜 (85.0 - 115.0s, Sheet 2: house_courtyard) ----
   { t0: A.act3_disposal + 2.2,   t1: A.act3_disposal + 6.4,   ...SP.man,  text: '我就这么一个儿子……绝不能让他去坐牢。', x: -0.18, tilt: 0.008 },
+  { t0: A.act3_disposal + 20.4,  t1: A.act3_disposal + 24.3,  ...SP.man,  text: '别怪我。要怪，就怪你自己跑错了院子。', x: 0.2, tilt: -0.01 },
 
-  // ---- Act 4: 警察挨户逼近与移轴入屋 (115.0 - 155.0s, Sheet 3: split_panic) ----
-  { t0: A.act4_split + 0.6,      t1: A.act4_split + 4.8,      ...SP.police, text: '河滩发现走失女童遗体，整条街挨家排查！', x: -0.2, tilt: -0.008 },
-  { t0: A.act4_split + 6.2,      t1: A.act4_split + 10.2,     ...SP.wife,   text: '警灯晃过来了！他们正挨家挨户往这边敲门！', x: 0.22, tilt: 0.01 },
-  { t0: A.act4_split + 10.8,     t1: A.act4_split + 14.8,     ...SP.man,    text: '小声点！当时天那么黑，没人看见我的脸。', x: -0.2, tilt: -0.007 },
-  { t0: A.act4_split + 15.3,     t1: A.act4_split + 19.3,     ...SP.son,    text: '吵死了，把窗帘拉上，别耽误我打通关。', x: 0.24, tilt: 0.009 },
-  { t0: A.act4_split + 20.2,     t1: A.act4_split + 24.0,     ...SP.police, text: '隔壁查完了，下一户就是街角那栋旧宅！', x: -0.22, tilt: -0.009 },
-  { t0: A.act4_split + 24.6,     t1: A.act4_split + 28.4,     ...SP.wife,   text: '完了……他们到院门口了！脚步声就在门外！', x: 0.2, tilt: 0.01 },
+  // ---- Act 4: 挨户排查 (115.0 - 155.0s, Sheet 3: split_panic): every card sits inside the shot of the one who speaks ----
+  { t0: A.act4_split + 0.6,      t1: A.act4_split + 4.6,      ...SP.police, text: '河滩发现走失女童遗体，整条街挨家排查！', x: -0.2, tilt: -0.008 },
+  { t0: A.act4_split + 6.9,      t1: A.act4_split + 9.75,     ...SP.wife,   text: '警灯过来了！他们在挨家挨户敲门！', x: 0.22, tilt: 0.01 },
+  { t0: A.act4_split + 9.95,     t1: A.act4_split + 12.45,    ...SP.man,    text: '小声点！天那么黑，没人看见我。', x: -0.2, tilt: -0.007 },
+  { t0: A.act4_split + 12.9,     t1: A.act4_split + 16.9,     ...SP.son,    text: '吵死了，把窗帘拉上，别耽误我打通关。', x: 0.24, tilt: 0.009 },
+  { t0: A.act4_split + 18.6,     t1: A.act4_split + 22.3,     ...SP.police, text: '这家查完了。下一户，街角那栋旧宅。', x: -0.22, tilt: -0.009 },
+  { t0: A.act4_split + 23.0,     t1: A.act4_split + 26.6,     ...SP.wife,   text: '他们往这边来了……下一家就是我们！', x: 0.2, tilt: 0.01 },
+  { t0: A.act4_split + 28.3,     t1: A.act4_split + 31.9,     ...SP.mother, text: '嘿嘿……亮晶晶……红的，蓝的……', x: 0.14, tilt: -0.01 },
+  { t0: A.act4_split + 33.6,     t1: A.act4_split + 37.4,     ...SP.police, text: '这家灯还亮着。先去后院看一圈，再敲门。', x: -0.2, tilt: -0.008 },
 
-  // ---- Act 5: 密谋与涂红指甲特写重制 (155.0 - 195.0s, Sheet 3: split_panic) ----
-  { t0: A.act5_red_nails + 0.8,  t1: A.act5_red_nails + 5.2,  ...SP.wife,   text: '女孩衣领上有抓痕……得找个人替儿子顶罪！', x: 0.2, tilt: 0.009 },
-  { t0: A.act5_red_nails + 5.8,  t1: A.act5_red_nails + 10.6, ...SP.wife,   text: '妈反正痴呆了，疯子杀人不用坐牢，正好甩掉累赘！', x: 0.24, tilt: -0.008 },
-  { t0: A.act5_red_nails + 11.4, t1: A.act5_red_nails + 15.4, ...SP.man,    text: '……妈，别乱动，儿子给你涂好看的红指甲。', x: -0.18, tilt: 0.008 },
+  // ---- Act 5: 红指甲 (155.0 - 195.0s, Sheet 3: split_panic) ----
+  { t0: A.act5_red_nails + 0.6,  t1: A.act5_red_nails + 3.9,  ...SP.wife,   text: '衣领上有抓痕……得有人替儿子顶罪。', x: 0.2, tilt: 0.009 },
+  { t0: A.act5_red_nails + 4.3,  t1: A.act5_red_nails + 7.3,  ...SP.wife,   text: '妈反正傻了。疯子杀人，不用坐牢。', x: 0.24, tilt: -0.008 },
+  { t0: A.act5_red_nails + 10.8, t1: A.act5_red_nails + 14.8, ...SP.man,    text: '……妈，别乱动，儿子给你涂好看的红指甲。', x: -0.18, tilt: 0.008 },
   { t0: A.act5_red_nails + 28.0, t1: A.act5_red_nails + 32.2, ...SP.mother, text: '嘿嘿……红指甲，像花一样……真好看呀……', x: 0.14, tilt: -0.01 },
   { t0: A.act5_red_nails + 35.2, t1: A.act5_red_nails + 38.8, ...SP.police, text: '开门！警察办案，屋里的人快开门！', x: -0.2, tilt: -0.01 },
 
-  // ---- Act 6: 无遮挡木牌掉落、儿时温情闪回与崩溃认罪 (195.0 - 245.0s, Sheet 4: house_ending) ----
+  // ---- Act 6: 木牌 (195.0 - 245.0s, Sheet 4: house_ending) ----
   { t0: A.act6_plaque + 0.8,     t1: A.act6_plaque + 4.4,     ...SP.police, text: '老人家，跟我们回局里走一趟吧。', x: -0.22, tilt: -0.007 },
-  { t0: A.act6_plaque + 10.4,    t1: A.act6_plaque + 14.6,    ...SP.man,    text: '袖口掉出来的……是我儿时送给她的第一份礼物……', x: 0.0, tilt: 0.006 },
-  { t0: A.act6_plaque + 15.6,    t1: A.act6_plaque + 19.8,    ...SP.boy,    text: '娘，这是我刻的木牌！等我长大天天保护你！', x: -0.18, tilt: -0.007 },
-  { t0: A.act6_plaque + 20.3,    t1: A.act6_plaque + 25.3,    ...SP.man,    text: '那时候她的手那么暖，把这块木头当成命根子揣了一辈子……', x: 0.12, tilt: 0.008 },
-  { t0: A.act6_plaque + 28.0,    t1: A.act6_plaque + 31.6,    ...SP.man,    text: '停下！别抓我妈！人根本不是她杀的！', x: -0.22, tilt: -0.011 },
-  { t0: A.act6_plaque + 32.2,    t1: A.act6_plaque + 36.8,    ...SP.man,    text: '是我儿子害的人，尸是我抛的，红指甲也是我涂的！', x: -0.18, tilt: 0.01 },
-  { t0: A.act6_plaque + 37.3,    t1: A.act6_plaque + 40.8,    ...SP.wife,   text: '你疯了吗？！你想害死我们全家吗！！', x: 0.24, tilt: -0.012 },
-  { t0: A.act6_plaque + 41.3,    t1: A.act6_plaque + 45.6,    ...SP.police, text: '涉嫌杀人、抛尸、伪造证据——三个人全部带走！', x: -0.14, tilt: -0.008 },
+  { t0: A.act6_plaque + 10.6,    t1: A.act6_plaque + 14.6,    ...SP.man,    text: '这块木牌……是我八岁那年，亲手刻给她的。', x: 0.0, tilt: 0.006 },
+  { t0: A.act6_plaque + 15.8,    t1: A.act6_plaque + 19.6,    ...SP.boy,    text: '娘，这是我刻的！等我长大了，天天护着你！', x: -0.18, tilt: -0.007 },
+  { t0: A.act6_plaque + 20.6,    t1: A.act6_plaque + 25.0,    ...SP.man,    text: '那时候她的手那么暖……这块木头，她揣了一辈子。', x: 0.12, tilt: 0.008 },
+  { t0: A.act6_plaque + 28.0,    t1: A.act6_plaque + 31.4,    ...SP.man,    text: '停下！别抓我妈！人根本不是她杀的！', x: -0.22, tilt: -0.011 },
+  { t0: A.act6_plaque + 32.0,    t1: A.act6_plaque + 36.2,    ...SP.man,    text: '是我儿子害的人，尸是我抛的，红指甲也是我涂的！', x: -0.18, tilt: 0.01 },
+  { t0: A.act6_plaque + 37.3,    t1: A.act6_plaque + 40.6,    ...SP.wife,   text: '你疯了吗？！你想害死我们全家吗！！', x: 0.24, tilt: -0.012 },
+  { t0: A.act6_plaque + 41.2,    t1: A.act6_plaque + 45.2,    ...SP.police, text: '涉嫌杀人、抛尸、伪造证据——三个人全部带走！', x: -0.14, tilt: -0.008 },
 
-  // ---- Act 7: 先死寂沉默5秒假结局 (245.0 - 250.8s 无字幕无音乐!) -> 挺脊变脸 -> 烧血绳与黑化真相 (251.5 - 300.0s) ----
-  { t0: A.act7_truth + 7.2,      t1: A.act7_truth + 11.4,     ...SP.mother, text: '摇啊摇，摇到奈何桥……屋里总算清净了。', x: 0.0, tilt: 0.005 },
-  { t0: A.act7_truth + 12.6,     t1: A.act7_truth + 17.0,     ...SP.mother, text: '装疯卖傻这些年，连口剩饭都要看你们的脸色。', x: 0.16, tilt: -0.007 },
-  { t0: A.act7_truth + 18.0,     t1: A.act7_truth + 22.8,     ...SP.mother, text: '儿子冷眼旁观，儿媳和孙子把我当牲口一样欺凌。', x: -0.16, tilt: 0.007 },
-  { t0: A.act7_truth + 25.4,     t1: A.act7_truth + 29.8,     ...SP.mother, text: '那天下午，没胆子的蠢孙子其实只把女孩捂晕了。', x: -0.18, tilt: 0.008 },
-  { t0: A.act7_truth + 30.4,     t1: A.act7_truth + 34.8,     ...SP.mother, text: '他吓得逃回屋后，是我用麻绳补刀勒死了她。', x: 0.18, tilt: -0.008 },
-  { t0: A.act7_truth + 35.4,     t1: A.act7_truth + 39.8,     ...SP.mother, text: '连袖口掉出的旧木牌，也是我算准了他那点廉价的愧疚。', x: 0.0, tilt: 0.006 },
-  { t0: A.act7_truth + 41.2,     t1: A.act7_truth + 45.6,     ...SP.mother, text: '血绳烧成灰，尸检全是勒痕，你们一家整整齐齐去死吧。', x: -0.14, tilt: -0.007 },
-  { t0: A.act7_truth + 46.6,     t1: A.act7_truth + 50.8,     ...SP.mother, text: '好孩子……去牢里，替娘好好尽孝吧。', x: 0.12, tilt: 0.006 },
-  { t0: A.act7_truth + 52.0,     t1: A.act7_truth + 54.4,     sub: '全 剧 终', text: '红 指 甲', size: 62, tilt: 0.0 },
+  // ---- Act 7: 她 (245.0 - 300.0s). 245.0 - 250.8: no card, no music. ----
+  { t0: A.act7_truth + 6.2,      t1: A.act7_truth + 8.6,      ...SP.mother, text: '摇啊摇……摇到奈何桥……', x: 0.0, tilt: 0.008 },
+  { t0: A.act7_truth + 9.9,      t1: A.act7_truth + 12.3,     ...SP.mother, text: '好了。都走干净了。', x: 0.0, tilt: -0.004 },
+  { t0: A.act7_truth + 12.9,     t1: A.act7_truth + 17.2,     ...SP.mother, text: '装了七年傻。七年，没有一个人认真看过我的眼睛。', x: 0.16, tilt: -0.006 },
+  { t0: A.act7_truth + 17.9,     t1: A.act7_truth + 21.1,     ...SP.mother, text: '儿媳的巴掌，孙子的唾沫，我都不记。', x: -0.16, tilt: 0.006 },
+  { t0: A.act7_truth + 21.4,     t1: A.act7_truth + 24.9,     ...SP.mother, text: '我只记我儿子——每一回，他都把脸转开。', x: -0.14, tilt: -0.005 },
+  { t0: A.act7_truth + 25.5,     t1: A.act7_truth + 28.9,     ...SP.mother, text: '那天，孙子把那孩子捂晕了，自己先吓跑了。', x: -0.18, tilt: 0.007 },
+  { t0: A.act7_truth + 29.2,     t1: A.act7_truth + 32.4,     ...SP.mother, text: '她还有一口气。是我蹲下去，替他收了尾。', x: 0.18, tilt: -0.007 },
+  { t0: A.act7_truth + 32.8,     t1: A.act7_truth + 36.85,    ...SP.mother, text: '红指甲，我伸手让他们涂。木牌，是我自己塞进袖口的。', x: 0.0, tilt: 0.005 },
+  { t0: A.act7_truth + 37.0,     t1: A.act7_truth + 39.9,     ...SP.mother, text: '我只赌一样：我儿子，还剩一点良心。', x: 0.1, tilt: -0.005 },
+  { t0: A.act7_truth + 40.6,     t1: A.act7_truth + 44.7,     ...SP.mother, text: '他八岁那年的一点真心，我存了四十年。今天，花掉了。', x: -0.12, tilt: 0.005 },
+  { t0: A.act7_truth + 45.6,     t1: A.act7_truth + 48.4,     ...SP.mother, text: '长命百岁……好孩子，娘会的。', x: 0.1, tilt: -0.005 },
+  { t0: A.act7_truth + 50.1,     t1: A.act7_truth + 53.1,     ...SP.mother, text: '天黑透了。这间屋子，总算能喘口气了。', x: 0.0, tilt: 0.004 },
+  { t0: A.act7_truth + 53.3,     t1: A.act7_truth + 54.9,     sub: '全 剧 终', text: '红 指 甲', size: 62, tilt: 0.0 },
 ];
 
 // Paper flats crossing the lens on exact act boundaries:

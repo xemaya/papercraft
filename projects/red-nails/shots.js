@@ -42,11 +42,13 @@ export const MACRO_LENS = {
 // ---- Sheet 1: street_night (Act 1, 0.0 - 40.0s, 16 bars, 6 shots) ----
 export const roadZ = (x) => 1.2 + Math.sin(x * 0.1) * 0.55;
 export const POSTER_POS = [6.02, 2.55, -0.54];
+// three junked sets on the kerb; each clicks on just after he has passed it, as he names who is waiting at home
 export const MEM_BOX_POS = [
-  [-11.5, 2.25, -1.95], // Lit TV/Window 1: nagging wife shadow (along sidewalk curb behind walking Man)
-  [-4.5,  2.25, -1.95], // Lit TV/Window 2: gaming shut-in son shadow
-  [1.2,   2.25, -1.90], // Lit TV/Window 3: wife shoving old mother shadow
+  [-13.2, 2.25, -2.3],
+  [-7.9,  2.25, -2.3],
+  [-2.3,  2.25, -2.3],
 ];
+export const TV_ON = [13.1, 17.0, 21.5];
 
 export function manStreetAt(t) {
   const walkU = smooth(0.6, 28.5, t);
@@ -57,9 +59,9 @@ export function manStreetAt(t) {
     x,
     z: roadZ(x),
     walk: walking * 0.85,
-    hunch: lerp(0.28, 0.16, lookPoster),
-    headTilt: 0.22 * lookPoster,
-    reach: 0.18 * pulse(31.0, 38.5, t, 0.8),
+    hunch: lerp(0.3, 0.12, lookPoster),
+    nod: -0.3 * lookPoster,
+    reach: 0.5 * pulse(31.0, 38.5, t, 0.8),
   };
 }
 
@@ -68,64 +70,39 @@ export function shotsStreetNight() {
     const m = manStreetAt(t);
     return [m.x + dx, y, m.z];
   };
+  const TV = MEM_BOX_POS;
   return PLAN.shots('act1_commute', [
     {
-      bars: 2,
-      preset: 'establishing',
-      fov: 30,
-      target: [-16.5, 2.3, 0.2],
-      azimDeg: 10,
-      pitchDeg: 34,
-      dist: 30,
+      bars: 2, preset: 'establishing', fov: 30,
+      target: [-16.5, 2.3, 0.2], azimDeg: 10, pitchDeg: 30, dist: 30,
       move: { kind: 'orbit', fromDeg: 6, deltaDeg: 8 },
-      focus: [-17.5, 2.3, 0.6],
-      ...STAGE_LENS,
+      focus: [-17.5, 2.3, 0.6], ...STAGE_LENS,
     },
     {
-      bars: 3,
-      preset: 'medium',
-      fov: 28,
-      target: manFocus(0.8, 2.25),
-      azimDeg: -10,
-      pitchDeg: 16,
-      dist: 15.5,
-      focus: manFocus(0.3, 2.35),
-      ...CLOSE_LENS,
+      bars: 3, preset: 'medium', fov: 28,
+      target: manFocus(1.4, 2.25), azimDeg: -12, pitchDeg: 12, dist: 14.5,
+      focus: manFocus(0.3, 2.35), ...CLOSE_LENS,
     },
-    {
-      bars: 3,
-      preset: 'medium',
-      fov: 29,
-      target: (t) => [lerp(-10.8, -4.4, smooth(12.5, 20.0, t)), 2.25, -0.55],
-      azimDeg: 10,
-      pitchDeg: 13,
-      dist: 14.5,
+    {   // sets 1 and 2 click on behind him: the lens stays with the sets, he walks out of it
+      bars: 3, preset: 'medium', fov: 29,
+      target: (t) => [lerp(TV[0][0] + 1.6, TV[1][0] + 1.5, smooth(16.2, 18.2, t)), 2.1, -0.9],
+      azimDeg: 8, pitchDeg: 10, dist: 12.5,
       ...STAGE_LENS,
       focus: [
-        { at: 0.0, target: [-10.8, 2.25, -0.45], focusBand: 0.64, maxBlur: 6.2, depthScale: 0.58 },
-        { at: 3.8, to: [-4.4, 2.25, -0.45], duration: 1.4, focusBand: 0.64, maxBlur: 6.2, depthScale: 0.58 },
+        { at: 0.0, target: [TV[0][0], 2.0, -2.2], focusBand: 0.7, maxBlur: 5.2, depthScale: 0.5 },
+        { at: 4.0, to: [TV[1][0], 2.0, -2.2], duration: 1.2, focusBand: 0.7, maxBlur: 5.2, depthScale: 0.5 },
       ],
     },
-    {
-      bars: 3,
-      preset: 'medium',
-      fov: 28,
-      target: (t) => [lerp(-0.2, 1.3, smooth(20.0, 27.5, t)), 2.25, -0.45],
-      azimDeg: -8,
-      pitchDeg: 14,
-      dist: 13.8,
-      move: { kind: 'push', by: -1.8 },
-      focus: [0.9, 2.25, -0.35],
-      ...STAGE_LENS,
+    {   // set 3, and then all three lit down the street behind him
+      bars: 3, preset: 'medium', fov: 29,
+      target: (t) => [lerp(TV[2][0] + 1.5, TV[2][0] - 1.2, smooth(24.6, 27.4, t)), 2.1, -0.9],
+      azimDeg: 6, pitchDeg: 10, dist: 12,
+      move: ({ time: t }) => { const k = smooth(24.4, 27.4, t); return { azimDeg: lerp(6, 36, k), dist: lerp(12, 18, k) }; },
+      focus: [TV[2][0], 2.0, -2.2], ...STAGE_LENS, focusBand: 0.8, maxBlur: 4.8, depthScale: 0.42,
     },
     {
-      bars: 3,
-      preset: 'closeup',
-      fov: 27,
-      target: [5.1, 2.35, 0.25],
-      azimDeg: -14,
-      pitchDeg: 11,
-      dist: 10.6,
+      bars: 3, preset: 'closeup', fov: 27,
+      target: [5.1, 2.35, 0.25], azimDeg: -14, pitchDeg: 11, dist: 10.6,
       ...CLOSE_LENS,
       focus: [
         { at: 0.0, target: [4.5, 2.4, 0.65], focusBand: 0.60, maxBlur: 6.5, depthScale: 0.65 },
@@ -133,199 +110,179 @@ export function shotsStreetNight() {
       ],
     },
     {
-      bars: 2,
-      preset: 'ecu',
-      fov: 25,
-      target: [POSTER_POS[0], POSTER_POS[1] - 0.1, POSTER_POS[2]],
-      azimDeg: 10,
-      pitchDeg: 8,
-      dist: 5.4,
+      bars: 2, preset: 'ecu', fov: 25,
+      target: [POSTER_POS[0], POSTER_POS[1] - 0.1, POSTER_POS[2]], azimDeg: 10, pitchDeg: 8, dist: 5.4,
       move: { kind: 'push', by: -0.8 },
-      focus: POSTER_POS,
-      ...MACRO_LENS,
+      focus: POSTER_POS, ...MACRO_LENS,
     },
   ]);
 }
 
 // ---- Sheet 2: house_courtyard (Acts 2 & 3, 40.0 - 115.0s, 30 bars, 12 shots) ----
-export const CORPSE_POS = [4.8, 0.55, 3.4];
+export const CORPSE_POS = [6.3, 0.2, 3.3];       // her feet; she lies along x with her head at x = 3.7
 export const TV_RIG_POS = [-7.8, 0.36, -1.6];
 export const SON_SEAT_POS = [-5.8, 1.55, -0.55];
 export const MOTHER_HALL_POS = [-0.2, 1.65, -1.55];
-export const REED_DUMP_POS = [23.2, 1.2, 2.2];
-export const UPSTAIRS_WIN_POS = [-2.2, 5.1, -5.2];
+export const GRAVE_POS = [23.2, 0.5, 2.2];
+export const UPSTAIRS_WIN_POS = [-2.2, 6.0, -4.3];
+export const T_FOUND = A.act2_courtyard + 7.0;    // 47.0 s: the bushes come down
+
+const hitK = (d, wind = 0.5, fall = 0.08) => (d < -wind || d >= 0 ? 0 : d < -fall ? smooth(-wind, -fall - 0.05, d) : -d / fall);
+const joltOf = (t, times) => times.reduce((j, h) => Math.max(j, t >= h ? Math.exp(-(t - h) * 8) : 0), 0);
+// the burial (seconds into act 3): three shovels of earth, four blows of the flat of the spade, two stamps
+export const SCOOPS = [15.9, 17.3, 18.7].map((x) => A.act3_disposal + x);
+export const BLOWS = [20.7, 21.6, 22.4, 23.1].map((x) => A.act3_disposal + x);
+export const STAMPS = [23.9, 24.5].map((x) => A.act3_disposal + x);
+export const T_DROP = A.act3_disposal + 14.3;
+
+export function burialAt(t) {
+  const fill = SCOOPS.reduce((f, h) => f + smooth(h, h + 0.35, t), 0) / SCOOPS.length;
+  const done = [...BLOWS, ...STAMPS].filter((h) => t >= h).length;
+  return { mat: t >= T_DROP, fill, squash: done / 6, jolt: joltOf(t, [...BLOWS, ...STAMPS]) };
+}
+
+/** her rocking and her pinwheel run on this clock: it stands still from the scream for four seconds, and again at the end of the act */
+export function motherClock(t) {
+  const stop = (a, b) => Math.max(0, Math.min(t, b) - a);
+  return t - stop(T_FOUND + 0.3, T_FOUND + 4.2) - stop(A.act2_courtyard + 43.5, A.act2_courtyard + 45);
+}
+
+export function wifeAct2At(t) {
+  const u = t - A.act2_courtyard;
+  if (u < 15.2) {
+    const out = smooth(0.3, 4.2, u), fall = smooth(7.15, 7.6, u), up = smooth(14.6, 15.2, u);
+    const x = lerp(0.9, 2.75, out) - 1.35 * fall, z = lerp(1.7, 3.75, out);
+    return {
+      x, y: x < 1.9 && z < 2.4 ? 0.36 : 0, z, facing: 1, walk: pulse(0.3, 4.2, u, 0.4),
+      lean: lerp(0.06 + 0.3 * smooth(4.6, 6.6, u), -0.3 * (1 - up), fall), point: 0.7 * smooth(5.4, 6.9, u) * (1 - fall),
+      sit: fall * (1 - up), recoil: fall * (1 - up), cover: fall * (1 - up), panic: 0.5 * smooth(8, 9, u) * (1 - up), nod: 0.2 * smooth(4.4, 5.4, u) * (1 - fall),
+    };
+  }
+  const k = smooth(15.5, 17.6, u), x = lerp(1.4, -2.6, k), z = lerp(3.75, 0.15, k);
+  return { x, y: x < 1.9 && z < 2.4 ? 0.36 : 0, z, facing: -1, walk: pulse(15.5, 17.6, u, 0.4), panic: smooth(17.6, 19, u) * (0.55 + 0.45 * smooth(32, 33, u)) };
+}
 
 export function manAct23At(t) {
   if (t < A.act3_disposal) {
     const u = t - A.act2_courtyard;
-    const toYard = smooth(5.0, 8.0, u);
-    const toSon = smooth(13.5, 16.0, u);
-    const x = u < 13.5 ? lerp(-3.6, 2.4, toYard) : lerp(2.4, -3.9, toSon);
-    const z = u < 13.5 ? lerp(1.2, 2.8, toYard) : lerp(2.8, 0.1, toSon);
-    const walk = Math.max(pulse(5.0, 8.1, u, 0.4), pulse(13.5, 16.1, u, 0.4));
-    const facing = u < 13.5 ? 1 : -1;
-    return { x, z, facing, walk, hunch: 0.18, carrySack: false, kneel: 0, reach: pulse(15.5, 24.0, u, 0.6) };
+    if (u < 15.4) {       // at the door; the scream; out to her; down on one knee
+      const run = smooth(10.4, 12.7, u), x = lerp(0.3, 3.15, run), z = lerp(1.0, 2.75, run), kneel = smooth(13.2, 14.1, u) * (1 - smooth(14.9, 15.4, u));
+      return {
+        x, z, y: x < 1.9 && z < 2.4 ? 0.36 : 0, facing: u < 7.4 ? -1 : 1, walk: pulse(10.4, 12.7, u, 0.3), hunch: 0.2 + 0.25 * kneel,
+        kneel, reach: 0.75 * kneel, showBriefcase: u < 7.4, nod: 0.35 * smooth(12.7, 13.2, u),
+      };
+    }
+    const k = smooth(15.6, 17.6, u), x = lerp(3.15, -3.9, k), z = lerp(2.75, 0.1, k);
+    const accuse = pulse(17.6, 21.4, u, 0.35), sag = smooth(29.5, 32, u);
+    return {
+      x, z, y: x < 1.9 && z < 2.4 ? 0.36 : 0, facing: -1, walk: pulse(15.6, 17.6, u, 0.4), hunch: 0.16 + 0.35 * sag,
+      armN: accuse > 0.02 ? [lerp(0.06, 1.2, accuse), lerp(0.16, 0.15, accuse)] : null, nod: 0.3 * sag, tremble: accuse,
+    };
   }
-  const u = t - A.act3_disposal;
-  const haul = smooth(0.4, 16.5, u);
-  const x = lerp(5.5, 21.8, haul);
-  const z = lerp(2.6, 2.2, haul);
-  const dropped = u >= 17.5;
-  return {
-    x,
-    z,
-    facing: u < 24.5 ? 1 : -1,
-    walk: pulse(0.4, 16.5, u, 0.6) * 0.72,
-    hunch: dropped ? 0.35 : 0.42,
-    carrySack: !dropped,
-    kneel: smooth(19.5, 21.2, u),
-    reach: pulse(16.2, 18.5, u, 0.5),
-  };
+  const v = t - A.act3_disposal, gx = GRAVE_POS[0] - 1.95;
+  const haul = smooth(0.4, 13.4, v), x = lerp(5.5, gx, haul), z = lerp(2.9, GRAVE_POS[2] + 0.25, haul);
+  const base = { x, z, y: 0, facing: 1 };
+  if (v < 14.3) return { ...base, walk: pulse(0.4, 13.4, v, 0.6) * 0.72, hunch: 0.42, carry: true, spade: -1.95, spadeGrip: 1.15 };
+  if (v < 15.0) return { ...base, hunch: 0.3, spade: -1.95, spadeGrip: 1.15, nod: 0.3 };
+  if (v < 20.0) {   // shovelling: down into the heap, up and over
+    const k = SCOOPS.reduce((a, h) => Math.max(a, pulse(h - 0.75, h + 0.3, t, 0.3)), 0), thr = SCOOPS.reduce((a, h) => Math.max(a, pulse(h - 0.1, h + 0.45, t, 0.2)), 0);
+    return { ...base, lean: 0.5 * k - 0.1 * thr + 0.2, armN: [0.5 + 0.8 * thr, 0.35], armF: [0.75 + 0.7 * thr, 0.5], spade: Math.PI, spadeGrip: 0.35, nod: 0.25, legs: [0.3, -0.25, -0.3, -0.2] };
+  }
+  if (v < 23.5) {   // the flat of the spade, four times
+    const k = BLOWS.reduce((a, h) => Math.max(a, hitK(t - h)), 0);
+    return { ...base, lean: lerp(0.62, -0.14, k), armN: [lerp(0.55, 2.75, k), 0.3], armF: [lerp(0.7, 2.6, k), 0.45], spade: Math.PI, spadeGrip: 0.35, nod: lerp(0.35, -0.1, k), legs: [0.34, -0.3, -0.32, -0.22] };
+  }
+  if (v < 25.0) {   // and his heel
+    const k = STAMPS.reduce((a, h) => Math.max(a, hitK(t - h, 0.36, 0.07)), 0);
+    return { ...base, x: x + 0.75, lean: 0.25 - 0.1 * k, legs: [lerp(0.25, 1.15, k), lerp(-0.1, -1.35, k), -0.1, -0.12], armN: [0.3, 0.4], armF: [-0.3, 0.5], spade: -2.6, spadeGrip: 0.9, nod: 0.45 };
+  }
+  return { ...base, x: x + 0.75, hunch: 0.3, spade: -2.6, spadeGrip: 0.9, nod: 0.2 - 0.5 * smooth(26, 27.5, v), facing: v > 26 ? -1 : 1 };
 }
 
 export function shotsHouseCourtyard() {
+  const G = GRAVE_POS, shake = (t) => joltOf(t, [...BLOWS, ...STAMPS]);
   return [
     ...PLAN.shots('act2_courtyard', [
-      {
-        bars: 2,
-        preset: 'wide',
-        fov: 31,
-        target: [-3.8, 2.0, -0.4],
-        azimDeg: 6,
-        pitchDeg: 22,
-        dist: 17.5,
-        move: { kind: 'push', by: -1.8 },
-        focus: [-3.8, 1.9, -0.2],
-        ...STAGE_LENS,
+      {   // the house at dusk: she comes out into the yard, he is still at the door
+        bars: 2, preset: 'wide', fov: 31,
+        target: [-0.6, 2.9, 0.2], azimDeg: 8, pitchDeg: 17, dist: 23,
+        move: { kind: 'push', by: -2.2 },
+        focus: [0.5, 2.0, 1.4], ...STAGE_LENS, focusBand: 0.8,
+      },
+      {   // THE DISCOVERY: a slow creep on her back; the bushes drop; the lens falls on what was behind them
+        bars: 3, preset: 'medium', fov: 29,
+        target: [3.5, 2.1, 3.5], azimDeg: -16, pitchDeg: 8, dist: 11.4,
+        move: ({ time: t }) => {
+          const creep = smooth(45, T_FOUND, t), drop = smooth(T_FOUND + 0.22, T_FOUND + 0.5, t), back = smooth(T_FOUND + 2.4, T_FOUND + 5.4, t);
+          const j = Math.exp(-Math.max(0, t - T_FOUND - 0.5) * 5) * drop * 0.09;
+          const tx = lerp(lerp(3.5, 4.9, drop), 3.6, back), ty = lerp(lerp(2.1, 0.55, drop), 1.0, back) + j * Math.sin(t * 61);
+          return {
+            target: [tx + j * Math.sin(t * 47), ty, 3.5], dist: lerp(lerp(lerp(11.4, 9.6, creep), 6.4, drop), 9.0, back),
+            pitchDeg: lerp(lerp(8, 27, drop), 17, back), azimDeg: lerp(-16, -6, drop),
+          };
+        },
+        focus: (t) => (t < T_FOUND ? [2.8, 1.9, 3.75] : [4.9, 0.4, 3.4]), ...CLOSE_LENS, focusBand: 0.7,
+      },
+      {   // from straight above: her, and the two of them come to stand over her
+        bars: 2, preset: 'closeup', fov: 27,
+        target: [4.7, 0.2, 3.3], azimDeg: 0, pitchDeg: 68, dist: 8.2,
+        move: { kind: 'push', by: -1.5 },
+        focus: [4.9, 0.2, 3.3], ...STAGE_LENS, focusBand: 0.9, depthScale: 0.4,
       },
       {
-        bars: 3,
-        preset: 'medium',
-        fov: 29,
-        target: [3.8, 1.35, 3.1],
-        azimDeg: -12,
-        pitchDeg: 19,
-        dist: 12.8,
-        move: { kind: 'push', by: -1.8 },
-        focus: [3.9, 1.15, 3.2],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'closeup',
-        fov: 27,
-        target: [CORPSE_POS[0], 0.75, CORPSE_POS[2]],
-        azimDeg: 14,
-        pitchDeg: 22,
-        dist: 7.8,
-        move: { kind: 'orbit', fromDeg: 8, deltaDeg: 10 },
-        focus: [4.2, 0.85, 3.25],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'medium',
-        fov: 30,
-        target: [-5.2, 1.8, -0.6],
-        azimDeg: 14,
-        pitchDeg: 15,
-        dist: 11.4,
-        focus: [-5.0, 1.7, -0.5],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'closeup',
-        fov: 27,
-        target: [SON_SEAT_POS[0] + 0.15, 1.65, SON_SEAT_POS[2]],
-        azimDeg: 20,
-        pitchDeg: 11,
-        dist: 7.4,
-        move: { kind: 'push', by: -0.8 },
-        focus: [-5.4, 1.65, -0.55],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'medium',
-        fov: 29,
-        target: [-2.8, 2.0, -0.2],
-        azimDeg: -8,
-        pitchDeg: 14,
-        dist: 10.6,
-        focus: [-2.8, 2.0, -0.35],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'closeup',
-        fov: 27,
-        target: [MOTHER_HALL_POS[0], 1.75, MOTHER_HALL_POS[2]],
-        azimDeg: -4,
-        pitchDeg: 12,
-        dist: 7.6,
+        bars: 3, preset: 'medium', fov: 30,
+        target: [-4.7, 1.9, -0.5], azimDeg: 14, pitchDeg: 14, dist: 11.4,
         move: { kind: 'push', by: -0.9 },
-        focus: [MOTHER_HALL_POS[0], 1.75, -1.2],
-        ...STAGE_LENS,
+        focus: [-4.6, 1.8, -0.3], ...STAGE_LENS,
+      },
+      {
+        bars: 3, preset: 'closeup', fov: 27,
+        target: [SON_SEAT_POS[0] - 0.2, 1.5, SON_SEAT_POS[2]], azimDeg: 22, pitchDeg: 9, dist: 7.0,
+        move: { kind: 'push', by: -0.9 },
+        focus: [-5.6, 1.5, -0.55], ...STAGE_LENS,
+      },
+      {
+        bars: 2, preset: 'medium', fov: 29,
+        target: [-3.1, 2.2, 0.1], azimDeg: -8, pitchDeg: 12, dist: 9.4,
+        focus: [-3.1, 2.2, 0.1], ...STAGE_LENS,
+      },
+      {
+        bars: 3, preset: 'closeup', fov: 27,
+        target: [MOTHER_HALL_POS[0] + 0.25, 2.6, MOTHER_HALL_POS[2]], azimDeg: 10, pitchDeg: 7, dist: 8.4,
+        move: { kind: 'push', by: -2.0 },
+        focus: [MOTHER_HALL_POS[0], 2.6, -1.3], ...STAGE_LENS,
       },
     ]),
     ...PLAN.shots('act3_disposal', [
       {
-        bars: 3,
-        preset: 'lowHero',
-        fov: 29,
-        target: (t) => { const m = manAct23At(t); return [m.x + 0.5, 2.05, m.z]; },
-        azimDeg: -14,
-        pitchDeg: 8,
-        dist: 13.5,
-        focus: (t) => { const m = manAct23At(t); return [m.x, 2.1, m.z]; },
-        ...STAGE_LENS,
+        bars: 3, preset: 'lowHero', fov: 29,
+        target: (t) => { const m = manAct23At(t); return [m.x + 0.7, 2.4, m.z]; },
+        azimDeg: -14, pitchDeg: 7, dist: 12.5,
+        focus: (t) => { const m = manAct23At(t); return [m.x, 2.3, m.z]; }, ...STAGE_LENS,
       },
       {
-        bars: 3,
-        preset: 'wide',
-        fov: 30,
-        target: (t) => { const m = manAct23At(t); return [m.x + 1.0, 1.95, m.z - 0.3]; },
-        azimDeg: 6,
-        pitchDeg: 22,
-        dist: 21,
-        focus: (t) => { const m = manAct23At(t); return [m.x + 0.4, 2.0, m.z]; },
-        ...STAGE_LENS,
+        bars: 3, preset: 'wide', fov: 30,
+        target: (t) => { const m = manAct23At(t); return [m.x + 1.6, 2.1, m.z - 0.3]; },
+        azimDeg: 8, pitchDeg: 17, dist: 18,
+        focus: (t) => { const m = manAct23At(t); return [m.x + 0.4, 2.0, m.z]; }, ...STAGE_LENS,
       },
-      {
-        bars: 2,
-        preset: 'medium',
-        fov: 29,
-        target: [22.6, 1.55, 2.2],
-        azimDeg: -12,
-        pitchDeg: 17,
-        dist: 13.2,
-        move: { kind: 'push', by: -1.6 },
-        focus: [22.5, 1.4, 2.2],
-        ...STAGE_LENS,
+      {   // the earth goes back in
+        bars: 2, preset: 'medium', fov: 29,
+        target: [G[0] - 0.9, 1.7, G[2]], azimDeg: -10, pitchDeg: 18, dist: 12.6,
+        move: { kind: 'push', by: -1.4 },
+        focus: [G[0] - 1.0, 1.5, G[2]], ...STAGE_LENS,
       },
-      {
-        bars: 2,
-        preset: 'closeup',
-        fov: 27,
-        target: [22.2, 1.35, 2.2],
-        azimDeg: 14,
-        pitchDeg: 13,
-        dist: 8.6,
-        focus: [22.3, 1.35, 2.2],
-        ...CLOSE_LENS,
+      {   // from the level of the grave: every blow shakes the frame
+        bars: 2, preset: 'closeup', fov: 27,
+        target: [G[0] - 0.9, 2.0, G[2]], azimDeg: 24, pitchDeg: 3, dist: 9.6,
+        move: ({ time: t }) => { const j = shake(t) * 0.14; return { target: [G[0] - 0.9 + j * Math.sin(t * 53), 2.0 + j * Math.sin(t * 71), G[2]] }; },
+        focus: [G[0] - 1.2, 1.6, G[2]], ...CLOSE_LENS, focusBand: 0.75,
       },
-      {
-        bars: 2,
-        preset: 'wide',
-        fov: 29,
-        target: [-1.8, 4.1, -4.4],
-        azimDeg: 18,
-        pitchDeg: 14,
-        dist: 19.5,
-        move: { kind: 'push', by: -2.2 },
-        focus: [-2.0, 3.8, -3.6],
-        ...STAGE_LENS,
+      {   // he looks back at the house. Someone is at the upstairs window.
+        bars: 2, preset: 'wide', fov: 29,
+        target: [-1.2, 5.6, -4.3], azimDeg: 20, pitchDeg: 5, dist: 20,
+        move: { kind: 'push', by: -7.5 },
+        focus: [-2.2, 6.0, -4.3], ...STAGE_LENS, focusBand: 0.8,
       },
     ]),
   ];
@@ -336,9 +293,26 @@ export const COUPLE_WINDOW_POS = [0.6, 2.15, 0.7];
 export const SON_ACT4_TV_POS = [4.8, 1.6, -1.2];
 export const MOTHER_ACT4_POS = [7.4, 1.75, -0.8];
 export const VANITY_ACT5_POS = [1.8, 2.05, -1.35];
-export const MOTHER_ACT5_POS = [6.6, 1.9, -0.5];
+export const MOTHER_ACT5_POS = [7.7, 1.9, 0.1];
 export const UPRIGHT_NAIL_POS = [4.5, 0.36, 2.5];
 export const UPRIGHT_NAIL_FOCUS = [4.5, 2.48, 2.42];
+
+/** the two officers through act 4: neighbour 1, neighbour 2, then this house's gate, and round to the back yard */
+export function policeAt(t) {
+  const u = t - A.act4_split;
+  let x, z = 0.9, walk = 0, knock = 0, aim = 0.62 + 0.12 * Math.sin(t * 2.3), lead = 1.75;
+  if (u < 17.5) { x = lerp(-17.2, -14.3, smooth(0.2, 2.6, u)); walk = pulse(0.2, 2.6, u, 0.4) * 0.75; knock = u > 2.9 && u < 4.3 ? (u - 2.9) / 1.4 : 0; }
+  else if (u < 32.5) { x = lerp(-10.9, -8.6, smooth(17.5, 19.0, u)); walk = pulse(17.5, 19.0, u, 0.3) * 0.7; aim = 0.5; }
+  else {
+    const go = smooth(37.4, 40.0, u);
+    x = lerp(-7.2, -4.7, smooth(32.5, 35.2, u)) + 3.4 * go; z = 0.9 - 6.2 * go; walk = Math.max(pulse(32.5, 35.2, u, 0.4), pulse(37.4, 40, u, 0.3)) * 0.8;
+    aim = lerp(0.85, 0.55, go) + 0.1 * Math.sin(t * 2.3);
+  }
+  return {
+    cop1: { x: x - lead, z: z + 0.5, facing: 1, walk, phase: x * 2.05, aim, flashlight: true },
+    cop2: { x, z, facing: 1, walk, phase: x * 2.05 + 1.7, knock, note: true, flashlight: false },
+  };
+}
 
 export function shotsSplitPanic() {
   return [
@@ -358,9 +332,10 @@ export function shotsSplitPanic() {
       {
         bars: 3,
         preset: 'medium',
-        from: { target: [-10.5, 2.2, 0.5], azimDeg: 4, pitchDeg: 18, dist: 15.5, fov: 30 },
-        to:   { target: [0.8,   2.15, 0.5], azimDeg: -6, pitchDeg: 16, dist: 11.6, fov: 29 },
-        focus: (t) => [lerp(-10.5, 0.8, smooth(120.0, 127.5, t)), 2.15, 0.5],
+        fov: 30, target: [-10.5, 2.2, 0.5], azimDeg: 4, pitchDeg: 18, dist: 15.5,
+        // across the street and the yard wall and in at the window, quickly: the talking is inside
+        move: ({ time: t }) => { const k = smooth(120.1, 122.3, t), k2 = smooth(122.3, 127.5, t); return { target: [lerp(-10.5, 0.9, k), lerp(2.2, 2.35, k), 0.5], azimDeg: lerp(4, -6, k), pitchDeg: lerp(18, 13, k), dist: lerp(15.5, 10.8, k) - 0.9 * k2 }; },
+        focus: (t) => [lerp(-10.5, 0.8, smooth(120.1, 122.3, t)), 2.3, 0.6],
         ...STAGE_LENS,
       },
       {
@@ -402,10 +377,11 @@ export function shotsSplitPanic() {
         bars: 2,
         preset: 'closeup',
         fov: 27,
-        target: MOTHER_ACT4_POS,
+        target: [MOTHER_ACT4_POS[0], 2.2, MOTHER_ACT4_POS[2]],
         azimDeg: -6,
-        pitchDeg: 12,
-        dist: 7.4,
+        pitchDeg: 10,
+        dist: 7.8,
+        move: { kind: 'push', by: -0.8 },
         focus: [7.0, 1.75, -0.85],
         ...STAGE_LENS,
       },
@@ -439,11 +415,12 @@ export function shotsSplitPanic() {
         bars: 3,
         preset: 'medium',
         fov: 28,
-        target: [5.9, 1.85, -0.5],
-        azimDeg: 12,
-        pitchDeg: 14,
-        dist: 9.4,
-        focus: [5.8, 1.85, -0.55],
+        target: [6.8, 2.05, 0.1],
+        azimDeg: 10,
+        pitchDeg: 11,
+        dist: 9.0,
+        move: { kind: 'push', by: -1.0 },
+        focus: [6.9, 2.0, 0.1],
         ...STAGE_LENS,
       },
       {
@@ -474,12 +451,12 @@ export function shotsSplitPanic() {
         bars: 3,
         preset: 'closeup',
         fov: 27,
-        target: [MOTHER_ACT5_POS[0], 1.95, MOTHER_ACT5_POS[2]],
+        target: [MOTHER_ACT5_POS[0] - 0.2, 2.45, MOTHER_ACT5_POS[2]],
         azimDeg: 6,
-        pitchDeg: 11,
-        dist: 7.4,
-        move: { kind: 'push', by: -0.75 },
-        focus: [6.2, 1.9, -0.55],
+        pitchDeg: 8,
+        dist: 7.6,
+        move: { kind: 'push', by: -1.3 },
+        focus: [MOTHER_ACT5_POS[0], 2.4, MOTHER_ACT5_POS[2]],
         ...STAGE_LENS,
       },
       {
@@ -498,218 +475,69 @@ export function shotsSplitPanic() {
 }
 
 // ---- Sheet 4: house_ending (Acts 6 & 7, 195.0 - 300.0s, 42 bars, 17 shots) ----
-export const PLAQUE_ROOT_POS = [-0.55, 0.36, 2.35];
-export const PLAQUE_FLOOR_POS = [-0.55, 1.24, 1.96];
+export const PLAQUE_ROOT_POS = [-0.75, 0.36, 2.5];
+export const PLAQUE_FLOOR_POS = [-0.75, 0.78, 2.42];
 export const WARM_FB_POS = [-4.2, 1.75, -11.5];
-export const MAN_CONFESS_POS = [1.45, 1.65, 0.75];
+export const MAN_CONFESS_POS = [0.55, 1.9, 2.2];
 export const MOTHER_CENTER_POS = [0.2, 2.15, 0.25];
-export const BRAZIER_POS = [1.35, 0.95, 0.95];
-export const DRAWER_POS = [2.85, 1.05, -1.45];
+export const BRAZIER_POS = [4.9, 0.95, -0.2];
+export const DRAWER_POS = [2.85, 1.2, -1.45];
+export const MOTHER_FIRE_POS = [3.55, 2.4, -0.35];
 export const WIPE_NAIL_POS = [0.2, 0.36, 2.4];
 export const WIPE_NAIL_FOCUS = [0.2, 2.48, 2.32];
 export const FB_MURDER_POS = [0.8, 1.65, -11.45];
 export const FB_PLAQUE_TRAP_POS = [5.4, 1.95, -11.45];
 
+/** the old mother alone (w = seconds into act 7): still; her back; her face; the drawer; the fire */
+export function motherAct7At(t) {
+  const w = t - A.act7_truth, C0 = MOTHER_CENTER_POS, F = MOTHER_FIRE_POS;
+  const toDrawer = smooth(17.7, 19.2, w), toFire = smooth(22.6, 24.4, w);
+  const x = lerp(lerp(C0[0], 2.55, toDrawer), F[0], toFire), z = lerp(lerp(C0[2], -0.85, toDrawer), F[2], toFire);
+  const rope = w >= 20.2 && w < 41.2, lower = smooth(40.4, 41.2, w), plaque = w >= 42.6 && w < 49.0, toss = smooth(48.5, 49.0, w), sit = smooth(50.2, 52, w);
+  const pose = {
+    x, z, yaw: 0, hunch: 0.95 * (1 - smooth(5.8, 8.6, w)), revealTruth: smooth(8.8, 9.48, w), redNails: w < 17.2, senileTime: 0,
+    shuffle: (w > 17.7 && w < 19.2) || (w > 22.6 && w < 24.4) ? 0.6 : 0, crouch: 0.42 * sit,
+    headTilt: 0.06 * smooth(9.6, 11, w) * (1 - smooth(17, 18, w)), headTurn: plaque ? -0.22 * (1 - toss) : 0,
+  };
+  if (w >= 19.2 && w < 20.2) pose.reachDown = pulse(19.2, 20.2, w, 0.3);                 // into the drawer
+  if (rope) pose.holdRope = 1 - 0.5 * lower, pose.reachDown = 0.5 * lower;
+  if (plaque) pose.armR = [lerp(lerp(0.3, 0.75, smooth(42.6, 43.6, w)), 1.25, toss), lerp(2.2, 0.5, toss), 0.5];
+  if (w >= 49.0) { const warm = smooth(50.4, 52.2, w); pose.armR = [lerp(0.3, 0.75, warm), lerp(0.3, 0.7, warm), lerp(0.3, 1.0, warm)]; pose.armL = [0.1 + 0.2 * warm, 0.3 + 0.5 * warm, 0.3 + 0.7 * warm]; }
+  return { pose, plaque };
+}
+
 export function shotsHouseEnding() {
+  const C0 = MOTHER_CENTER_POS, F = MOTHER_FIRE_POS;
   return [
     ...PLAN.shots('act6_plaque', [
-      {
-        bars: 2,
-        preset: 'medium',
-        fov: 30,
-        target: [-0.3, 2.05, 0.7],
-        azimDeg: 6,
-        pitchDeg: 19,
-        dist: 15.6,
-        move: { kind: 'push', by: -1.4 },
-        focus: [-0.2, 2.0, 0.7],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'medium',
-        fov: 29,
-        target: [-0.55, 1.45, 1.6],
-        azimDeg: -6,
-        pitchDeg: 17,
-        dist: 11.2,
-        focus: [-0.4, 1.4, 1.4],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'ecu',
-        fov: 25,
-        target: PLAQUE_FLOOR_POS,
-        azimDeg: 0,
-        pitchDeg: 31,
-        dist: 5.2,
-        move: { kind: 'push', by: -0.45 },
-        focus: [-0.55, 1.24, 1.72],
-        ...MACRO_LENS,
-        depthScale: 0.46,
-        maxBlur: 5.4,
-      },
-      {
-        bars: 3,
-        preset: 'medium',
-        fov: 29,
-        target: WARM_FB_POS,
-        azimDeg: 6,
-        pitchDeg: 14,
-        dist: 10.6,
-        move: { kind: 'push', by: -1.3 },
-        focus: WARM_FB_POS,
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'closeup',
-        fov: 27,
-        target: [WARM_FB_POS[0] + 0.25, 1.7, WARM_FB_POS[2]],
-        azimDeg: -6,
-        pitchDeg: 11,
-        dist: 7.4,
-        move: { kind: 'push', by: -0.6 },
-        focus: [WARM_FB_POS[0] + 0.25, 1.7, WARM_FB_POS[2]],
-        ...CLOSE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'closeup',
-        target: MAN_CONFESS_POS,
-        azimDeg: 14,
-        pitchDeg: 12,
-        dist: 9.8,
-        move: { kind: 'dollyZoom', fovFrom: 20, fovTo: 32, anchorDist: 9.8 },
-        focus: [1.2, 1.7, 0.55],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'lowHero',
-        fov: 30,
-        target: [1.5, 1.8, 0.45],
-        azimDeg: -10,
-        pitchDeg: 8,
-        dist: 12.2,
-        focus: [1.3, 1.8, 0.45],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'wide',
-        fov: 30,
-        target: [-1.8, 2.05, 0.9],
-        azimDeg: 6,
-        pitchDeg: 19,
-        dist: 16.8,
-        focus: [-1.8, 2.0, 0.9],
-        ...STAGE_LENS,
-      },
+      { bars: 2, preset: 'medium', fov: 30, target: [-0.3, 2.1, 0.7], azimDeg: 6, pitchDeg: 17, dist: 15.6, move: { kind: 'push', by: -1.4 }, focus: [-0.2, 2.0, 0.7], ...STAGE_LENS },
+      // it slides out of her sleeve
+      { bars: 2, preset: 'medium', fov: 29, target: [-0.4, 1.7, 1.7], azimDeg: -8, pitchDeg: 14, dist: 10.4, move: { kind: 'push', by: -1.6 }, focus: [-0.5, 1.4, 1.9], ...STAGE_LENS },
+      { bars: 2, preset: 'ecu', fov: 25, target: PLAQUE_FLOOR_POS, azimDeg: 2, pitchDeg: 26, dist: 3.4, move: { kind: 'push', by: -0.6 }, focus: PLAQUE_FLOOR_POS, ...MACRO_LENS, depthScale: 0.4, maxBlur: 5.0, focusBand: 0.8 },
+      { bars: 3, preset: 'medium', fov: 29, target: [WARM_FB_POS[0] - 0.4, 2.0, WARM_FB_POS[2]], azimDeg: 6, pitchDeg: 12, dist: 11.2, move: { kind: 'push', by: -1.6 }, focus: WARM_FB_POS, ...STAGE_LENS },
+      { bars: 2, preset: 'closeup', fov: 27, target: [WARM_FB_POS[0] + 0.35, 2.45, WARM_FB_POS[2]], azimDeg: -6, pitchDeg: 8, dist: 8.6, move: { kind: 'push', by: -0.8 }, focus: [WARM_FB_POS[0] + 0.3, 2.3, WARM_FB_POS[2]], ...CLOSE_LENS },
+      { bars: 3, preset: 'closeup', target: [MAN_CONFESS_POS[0] - 0.55, 2.3, MAN_CONFESS_POS[2] - 0.3], azimDeg: -10, pitchDeg: 9, dist: 8.6, move: { kind: 'dollyZoom', fovFrom: 20, fovTo: 32, anchorDist: 8.6 }, focus: [MAN_CONFESS_POS[0], 2.2, MAN_CONFESS_POS[2]], ...STAGE_LENS },
+      { bars: 3, preset: 'lowHero', fov: 30, target: [0.6, 2.2, 1.6], azimDeg: -12, pitchDeg: 7, dist: 11.4, move: { kind: 'push', by: -1.0 }, focus: [0.6, 2.1, 2.0], ...STAGE_LENS },
+      { bars: 3, preset: 'wide', fov: 30, target: [-1.2, 2.1, 0.9], azimDeg: 6, pitchDeg: 18, dist: 17.2, focus: [-1.2, 2.0, 0.9], ...STAGE_LENS },
     ]),
     ...PLAN.shots('act7_truth', [
-      {
-        bars: 2,
-        preset: 'wide',
-        fov: 30,
-        target: [0.2, 1.95, 0.25],
-        azimDeg: 0,
-        pitchDeg: 19,
-        dist: 15.8,
-        drift: 0.008,
-        focus: MOTHER_CENTER_POS,
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'closeup',
-        fov: 26,
-        target: [MOTHER_CENTER_POS[0], 2.38, MOTHER_CENTER_POS[2]],
-        azimDeg: 3,
-        pitchDeg: 9,
-        dist: 7.4,
-        move: { kind: 'push', by: -0.85 },
-        focus: [MOTHER_CENTER_POS[0], 2.35, 0.05],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'closeup',
-        fov: 27,
-        target: [WIPE_NAIL_FOCUS[0] + 0.22, WIPE_NAIL_FOCUS[1], WIPE_NAIL_FOCUS[2]],
-        azimDeg: 0,
-        pitchDeg: 10,
-        dist: 6.1,
-        move: { kind: 'truck', right: -0.65 },
-        focus: WIPE_NAIL_FOCUS,
-        ...MACRO_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'closeup',
-        from: { target: DRAWER_POS,  azimDeg: -12, pitchDeg: 16, dist: 9.2, fov: 28 },
-        to:   { target: BRAZIER_POS, azimDeg: 10,  pitchDeg: 17, dist: 7.2, fov: 27 },
-        focus: (t) => {
-          const k = smooth(262.5, 267.5, t);
-          return [lerp(2.3, 1.35, k), lerp(1.25, 1.15, k), lerp(-0.85, 0.55, k)];
-        },
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'medium',
-        fov: 29,
-        target: FB_MURDER_POS,
-        azimDeg: 0,
-        pitchDeg: 14,
-        dist: 11.6,
-        move: { kind: 'push', by: -1.8 },
-        focus: FB_MURDER_POS,
-        ...STAGE_LENS,
-      },
-      {
-        bars: 3,
-        preset: 'closeup',
-        fov: 27,
-        target: FB_PLAQUE_TRAP_POS,
-        azimDeg: -6,
-        pitchDeg: 11,
-        dist: 8.2,
-        move: { kind: 'push', by: -0.9 },
-        focus: FB_PLAQUE_TRAP_POS,
-        ...CLOSE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'closeup',
-        fov: 28,
-        target: [0.95, 1.25, 0.65],
-        azimDeg: 12,
-        pitchDeg: 15,
-        dist: 8.0,
-        focus: [0.95, 1.3, 0.45],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'closeup',
-        fov: 27,
-        target: [0.25, 2.0, 0.25],
-        azimDeg: 10,
-        pitchDeg: 11,
-        dist: 7.5,
-        focus: [0.25, 2.0, 0.05],
-        ...STAGE_LENS,
-      },
-      {
-        bars: 2,
-        preset: 'wide',
-        from: { target: [0.3, 1.85, 0.3], azimDeg: 8, pitchDeg: 16, dist: 11.5, fov: 28 },
-        to:   { target: [0.2, 2.0,  0.1], azimDeg: 3, pitchDeg: 30, dist: 22.0, fov: 31 },
-        focus: [0.3, 1.8, 0.1],
-        ...STAGE_LENS,
-      },
+      // nothing. A clock.
+      { bars: 2, preset: 'wide', fov: 30, target: [0.2, 2.0, 0.25], azimDeg: 0, pitchDeg: 18, dist: 15.8, move: { kind: 'push', by: -1.9 }, focus: C0, ...STAGE_LENS },
+      // her back comes up, one bone at a time; then the face
+      { bars: 3, preset: 'closeup', fov: 26, target: [C0[0], 2.3, C0[2]], azimDeg: 3, pitchDeg: 7, dist: 8.2,
+        move: ({ time: t }) => { const k = smooth(250.4, 254.2, t), p = smooth(254.4, 257.5, t); return { target: [C0[0], lerp(2.3, 3.1, k), C0[2]], dist: lerp(8.2, 6.9, k) - 1.2 * p }; },
+        focus: (t) => [C0[0], lerp(2.3, 3.3, smooth(250.4, 254.2, t)), C0[2] + 0.1], ...STAGE_LENS },
+      { bars: 2, preset: 'closeup', fov: 27, target: [WIPE_NAIL_FOCUS[0] + 0.22, WIPE_NAIL_FOCUS[1], WIPE_NAIL_FOCUS[2]], azimDeg: 0, pitchDeg: 10, dist: 6.1, move: { kind: 'truck', right: -0.65 }, focus: WIPE_NAIL_FOCUS, ...MACRO_LENS },
+      // the drawer, the rope, the fire
+      { bars: 3, preset: 'closeup', fov: 28, target: [2.7, 2.3, -0.9], azimDeg: -8, pitchDeg: 12, dist: 8.6,
+        move: ({ time: t }) => { const k = smooth(267.2, 269.6, t); return { target: [lerp(2.7, 4.0, k), lerp(2.3, 2.3, k), lerp(-0.9, -0.3, k)], azimDeg: lerp(-8, 6, k), dist: lerp(8.6, 8.2, k) - 1.2 * smooth(262.5, 267, t) * (1 - k) }; },
+        focus: (t) => { const m = motherAct7At(t).pose; return [m.x, 2.5, m.z]; }, ...STAGE_LENS },
+      { bars: 3, preset: 'medium', fov: 29, target: [0.9, 1.7, -11.3], azimDeg: 0, pitchDeg: 17, dist: 12.6, move: { kind: 'push', by: -2.6 }, focus: [1.0, 1.2, -11.2], ...STAGE_LENS, focusBand: 0.8 },
+      { bars: 3, preset: 'closeup', fov: 27, target: [5.4, 2.5, -11.45], azimDeg: -6, pitchDeg: 9, dist: 8.2, move: { kind: 'push', by: -1.6 }, focus: [5.4, 2.5, -11.4], ...CLOSE_LENS },
+      // the rope goes in
+      { bars: 2, preset: 'closeup', fov: 28, target: [4.35, 2.0, -0.2], azimDeg: 10, pitchDeg: 13, dist: 8.2, move: { kind: 'push', by: -0.8 }, focus: [4.6, 1.5, 0.2], ...STAGE_LENS },
+      { bars: 2, preset: 'closeup', fov: 27, target: [F[0] + 0.35, 3.15, F[2]], azimDeg: 8, pitchDeg: 7, dist: 5.8, move: { kind: 'push', by: -0.7 }, focus: [F[0], 3.2, F[2] + 0.1], ...CLOSE_LENS },
+      { bars: 2, preset: 'wide', from: { target: [3.9, 2.2, -0.2], azimDeg: 8, pitchDeg: 14, dist: 10.5, fov: 28 }, to: { target: [0.6, 2.4, 0.0], azimDeg: 3, pitchDeg: 28, dist: 23.0, fov: 31 }, focus: [3.6, 2.0, 0.0], ...STAGE_LENS, focusBand: 0.9 },
     ]),
   ];
 }

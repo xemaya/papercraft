@@ -17,7 +17,6 @@ import { createLife } from '../papercraft/lib/paper-life.js';
 import { createFilm, smooth, pulse, lerp } from '../papercraft/lib/paper-film.js';
 import { createHarness } from '../harness.js';
 import { PLAN, A, LINES, FLATS, GAIN, PALETTE as C } from '../plan.js';
-import { SCORE } from '../score.js';
 import {
   COUPLE_WINDOW_POS,
   SON_ACT4_TV_POS,
@@ -25,6 +24,7 @@ import {
   VANITY_ACT5_POS,
   MOTHER_ACT5_POS,
   UPRIGHT_NAIL_POS,
+  policeAt,
   shotsSplitPanic,
 } from '../shots.js';
 import {
@@ -34,7 +34,7 @@ import {
   createSon,
   createOldMother,
   createPolice,
-  createWife as createNeighbor,
+  createNeighbor,
   createGamingTVRig,
   createUprightNailStage,
   buildCutawayRoom,
@@ -76,7 +76,6 @@ export function buildSplitPanic() {
     arcDeg: 196,
     segments: 9,
     height: 27,
-    wings: { pairs: 2, spreadX: 25, zStart: -11, zStep: 11, width: 12, height: 16 },
   });
 
   // 2. Exterior Street & Two Neighbor Houses on Left (x: -17.5 .. -5.0) + Courtyard Stone Gate Post at x = -3.6
@@ -109,12 +108,29 @@ export function buildSplitPanic() {
   H.lamp(0.2,   2.8, 0.8, 1.0, 13);
   H.lamp(7.2,   3.1, -0.2, 1.15, 8);
 
-  const cop1 = createPolice(H, 511);
-  const cop2 = createPolice(H, 521);
+  // the two neighbours' gates on the street: a post, a wooden leaf, a lit paper lantern over each
+  const makeGate = (x, seed) => {
+    const g = H.popup(P2.shape.rect(2.3, 2.7), (P) => {
+      P.gradient('#5d5952', '#45423c');
+      P.layer((gg) => { gg.fillStyle = '#4c3a2c'; gg.fillRect(-0.7, 0, 1.4, 2.3); gg.fillStyle = C.timber; gg.fillRect(-0.82, 0, 0.14, 2.5); gg.fillRect(0.68, 0, 0.14, 2.5); gg.fillRect(-0.95, 2.36, 1.9, 0.16); }, C.timber, { depth: 0.65 });
+      P.deboss((rg) => { rg.lineWidth = 0.03; for (const xx of [-0.35, 0, 0.35]) { rg.beginPath(); rg.moveTo(xx, 0.1); rg.lineTo(xx, 2.2); rg.stroke(); } }, { depth: 0.6 });
+      P.layer((gg) => { gg.fillStyle = '#e9d9b0'; gg.fillRect(0.88, 1.5, 0.2, 0.34); }, '#e9d9b0', { depth: 0.4 });
+      P.glow((gc) => gc.fillRect(0.9, 1.52, 0.16, 0.3));
+      P.felt(0.5);
+    }, { x, z: 0.1, yaw: 0.06, level: true, sight: false });
+    g.group.userData.allowOcclusion = true; g.group.userData.dofLabel = '邻居院门'; g.group.userData.dofRole = 'setPiece';
+    H.glowing(g.group);
+    return g;
+  };
+  makeGate(-13.0, 351); makeGate(-7.3, 353);
+
+  const cop1 = createPolice(H, 511, { build: 0 });      // the tall one with the torch
+  const cop2 = createPolice(H, 521, { build: 1 });      // the heavy one with the notebook: he does the knocking
   const neighbor = createNeighbor(H, 535);
-  neighbor.root.userData.dofLabel = '隔壁邻居';
-  neighbor.root.userData.dofRole = 'actor';
   H.scene.add(cop1.root, cop2.root, neighbor.root);
+  // the torch in the back yard, seen from inside through the paper windows
+  const yardTorch = new H.THREE.PointLight('#d6e6ff', 0, 7.5);
+  H.scene.add(yardTorch);
 
   // 3. Richly Furnished Family Living Room (x: -2.8 .. +10.0, centered at x = 3.6, z = -0.6, deckY = 0.36)
   const room = buildCutawayRoom(H, {
@@ -223,89 +239,58 @@ export function buildSplitPanic() {
 
     const showPolice = !inAct5 && !inNailCloseup;
     cop1.root.visible = cop2.root.visible = showPolice;
-    neighbor.root.visible = showPolice && t >= A.act4_split + 16.5 && t < A.act4_split + 24.0;
+    const u4 = t - A.act4_split;
+    neighbor.root.visible = showPolice && u4 >= 17.5 && u4 < 24.0;
     if (showPolice) {
-      const u = t - A.act4_split;
-      let cx = -14.8, walk = 0.4;
-      if (u < 17.5) {
-        cx = lerp(-15.6, -13.6, smooth(0.5, 7.0, u));
-        walk = pulse(0.5, 7.0, u, 0.5) * 0.7;
-      } else if (u < 32.5) {
-        cx = lerp(-9.8, -8.4, smooth(17.5, 22.0, u));
-        walk = pulse(17.5, 22.0, u, 0.4) * 0.65;
-      } else {
-        cx = lerp(-5.8, -3.95, smooth(32.5, 38.5, u));
-        walk = pulse(32.5, 38.5, u, 0.5) * 0.8;
-      }
-      cop1.pose({ x: cx, z: 0.85, facing: 1, walk, aimLight: 0.72 + 0.14 * Math.sin(t * 2.8), flashlight: true });
-      cop2.pose({ x: cx - 1.65, z: 1.38, facing: 1, walk, aimLight: 0.5, flashlight: true });
-      if (neighbor.root.visible) {
-        neighbor.pose({ x: -7.5, z: -0.4, facing: 1, point: 0.92, panic: 0.25 });
-      }
+      const P4 = policeAt(t);
+      cop1.pose({ ...P4.cop1, t });
+      cop2.pose({ ...P4.cop2, t });
+      if (neighbor.root.visible) neighbor.pose({ x: lerp(-6.0, -6.5, smooth(17.6, 18.6, u4)), z: 0.75, facing: -1, armN: [lerp(0.1, -1.45, smooth(19.2, 20.2, u4)), 0.1], shrug: 0.5 * pulse(18.4, 19.6, u4, 0.4), nod: 0.1 });
+    }
+    // their torch goes along the back of the house while the two of them are still whispering
+    {
+      const u5 = t - A.act5_red_nails, sweep = inAct5 ? Math.max(pulse(3.6, 8.4, u5, 0.6), pulse(28.6, 33.4, u5, 0.6)) : 0;
+      const sx = u5 < 15 ? lerp(-1.5, 9.5, smooth(3.6, 8.4, u5)) : lerp(9.5, -1.5, smooth(28.6, 33.4, u5));
+      yardTorch.position.set(sx, 2.6 + 0.3 * Math.sin(t * 5), -3.2); yardTorch.intensity = (inNailCloseup ? 0 : 5.5) * sweep;
     }
 
     man.root.visible = wife.root.visible = son.root.visible = mother.root.visible = !inNailCloseup;
     if (!inNailCloseup) {
       if (!inAct5) {
-        man.pose({
-          x: 0.15, y: 0.36, z: 0.85,
-          facing: -1, walk: 0, hunch: 0.26,
-          reach: 0.4 + 0.12 * Math.sin(t * 3.6),
-        });
-        const pace = Math.sin(t * 2.1) * 0.55;
+        // at the window: he holds the frame and watches; she cannot keep still until the lights reach the next house
+        const atWin = smooth(16.6, 17.6, u4), pace = Math.sin(t * 1.25) * 0.85 * (1 - atWin), dir = Math.cos(t * 1.25) >= 0 ? 1 : -1;
+        man.pose({ x: 0.0, y: 0.36, z: 0.85, facing: -1, hunch: 0.3, armN: [1.05 + 0.04 * Math.sin(t * 3.6), 0.9], nod: -0.05, t });
         wife.pose({
-          x: 1.35 + pace, y: 0.36, z: 0.55,
-          facing: -1, walk: 0.45,
-          panic: lerp(0.55, 1.0, approach),
+          x: lerp(2.3 + pace, 1.35, atWin), y: 0.36, z: 0.5, facing: atWin > 0.5 ? -1 : dir, walk: 0.7 * (1 - atWin) * Math.abs(Math.cos(t * 1.25)), phase: t * 4,
+          panic: lerp(0.6, 1.0, approach), cover: 0.8 * smooth(23.0, 24.0, u4), t,
         });
-        son.pose({
-          x: SON_ACT4_TV_POS[0], y: 0.36, z: SON_ACT4_TV_POS[2],
-          yaw: -0.32, facing: -1, sit: 1, playTime: t,
-        });
+        son.pose({ x: SON_ACT4_TV_POS[0], y: 0.36, z: SON_ACT4_TV_POS[2], yaw: -0.32, facing: -1, sit: 1, playTime: t, lookUp: 0.3 * pulse(12.8, 14.2, u4, 0.3) });
         mother.pose({
-          x: MOTHER_ACT4_POS[0], y: 0.36, z: MOTHER_ACT4_POS[2],
-          yaw: -0.25, crouch: 0.58, hunch: 0.92,
-          revealTruth: 0, redNails: false,
+          x: MOTHER_ACT4_POS[0], y: 0.36, z: MOTHER_ACT4_POS[2], yaw: -0.25, crouch: 0.58, hunch: 0.92,
           showPinwheel: true, senileTime: t,
         });
       } else {
         const u = t - A.act5_red_nails;
-        const toMom = smooth(7.2, 10.5, u);
-        const recoilDoor = smooth(34.8, 36.8, u);
+        const toMom = smooth(7.6, 10.4, u), recoilDoor = smooth(35.0, 36.4, u), kneel = smooth(10.3, 11.2, u) * (1 - smooth(34.4, 35.0, u));
         man.pose({
-          x: lerp(lerp(1.15, 5.45, toMom), 3.4, recoilDoor),
-          y: 0.36,
-          z: lerp(lerp(-1.25, -0.45, toMom), -0.6, recoilDoor),
-          facing: recoilDoor > 0.3 ? -1 : 1,
-          walk: Math.max(pulse(7.2, 10.5, u, 0.4), pulse(34.8, 36.8, u, 0.4)),
-          kneel: pulse(10.2, 34.6, u, 0.6) * 0.85,
-          reach: pulse(10.5, 15.0, u, 0.5) * 0.85,
-          holdLipstick: u >= 3.2 && u < 28.0,
-          hunch: 0.25,
+          x: lerp(lerp(0.75, 5.75, toMom), 4.4, recoilDoor), y: 0.36, z: lerp(lerp(-1.2, 0.35, toMom), 0.2, recoilDoor),
+          facing: recoilDoor > 0.3 ? -1 : 1, walk: Math.max(pulse(7.6, 10.4, u, 0.4), pulse(35.0, 36.4, u, 0.3)),
+          kneel, reach: 0.8 * kneel, holdLipstick: u >= 3.3 && u < 34.4, hunch: 0.22 + 0.15 * smooth(3.3, 6, u) * (1 - toMom),
+          armN: u < 7.6 && u >= 2.6 ? [lerp(0.06, 0.95, pulse(2.6, 5.4, u, 0.5)), 0.8] : null, tremble: kneel * 0.6, t,
         });
+        const give = pulse(2.2, 3.5, u, 0.35), toMother = pulse(4.3, 7.5, u, 0.4);
         wife.pose({
-          x: lerp(2.35, 2.0, recoilDoor),
-          y: 0.36,
-          z: -1.3,
-          facing: recoilDoor > 0.3 ? -1 : (toMom > 0.4 ? 1 : -1),
-          point: pulse(2.5, 9.5, u, 0.5) * 0.85,
-          panic: recoilDoor * 0.95,
+          x: lerp(2.6, 2.2, recoilDoor), y: 0.36, z: -1.25,
+          facing: recoilDoor > 0.3 ? -1 : toMother > 0.5 || u > 7.5 ? 1 : -1,
+          point: Math.max(0.55 * give, 0.9 * toMother), panic: Math.max(0.35 * (1 - give) * (1 - toMother) * (u < 7.5 ? 1 : 0), recoilDoor), cover: 0.7 * smooth(36.2, 37, u), t,
         });
-        son.pose({
-          x: SON_ACT4_TV_POS[0], y: 0.36, z: SON_ACT4_TV_POS[2],
-          yaw: -0.32, facing: -1, sit: 1, playTime: t,
-        });
-        const nailsDone = u >= 27.0;
+        son.pose({ x: SON_ACT4_TV_POS[0], y: 0.36, z: SON_ACT4_TV_POS[2], yaw: -0.32, facing: -1, sit: 1, playTime: t, lookUp: 0.5 * smooth(35.2, 36, u) });
+        const nailsDone = u >= 27.0, give2 = smooth(10.8, 12.0, u) * (nailsDone ? 0 : 1);
         mother.pose({
-          x: MOTHER_ACT5_POS[0], y: 0.36, z: MOTHER_ACT5_POS[2],
-          yaw: -0.22,
-          crouch: 0.48,
-          hunch: 0.88,
-          revealTruth: 0,
-          redNails: nailsDone,
-          showPinwheel: u < 9.5,
-          senileTime: t,
-          raiseHands: nailsDone ? smooth(27.5, 28.8, u) * 0.95 : (u >= 10.5 ? 0.45 : 0),
+          x: MOTHER_ACT5_POS[0], y: 0.36, z: MOTHER_ACT5_POS[2], yaw: -0.22, crouch: 0.48, hunch: 0.88,
+          redNails: nailsDone, showPinwheel: u < 9.8, senileTime: t, wiggle: t,
+          raiseHands: nailsDone ? smooth(27.5, 28.8, u) : 0,
+          armL: give2 > 0.02 ? [lerp(0.1, 1.15, give2), lerp(0.25, 0.3, give2), 0.35] : null,
         });
       }
     }
@@ -317,5 +302,5 @@ export function buildSplitPanic() {
 
   const cinema = createCinema(H, { duration: PLAN.duration, shots: shotsSplitPanic() });
   H.start();
-  return createFilm(H, { plan: PLAN, sheet: 'split_panic', lines: LINES, flats: FLATS, gain: GAIN, camera: cinema, score: SCORE });
+  return createFilm(H, { plan: PLAN, sheet: 'split_panic', lines: LINES, flats: FLATS, gain: GAIN, camera: cinema });
 }

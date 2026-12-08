@@ -6,6 +6,7 @@ import * as P2 from './papercraft/lib/paperkit-2d.js';
 import { makeCard, boxFold, platform } from './papercraft/lib/paperkit-3d.js';
 import { lerp } from './papercraft/lib/paper-film.js';
 import { PALETTE as C } from './plan.js';
+import { fillU, sp, cap, ell, box, createBodyBundle } from './puppets.js';
 
 const D = P2.draw2;
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
@@ -43,22 +44,25 @@ export function createMissingPosterPole(H, { x = 6, z = -0.8, seed = 701 } = {})
 
   const flyerPts = P2.deckleOutline(P2.shape.rect(1.18, 1.56), P2.rng(seed + 5), { amp: 0.014, fine: 0.005 });
   const flyer = makeCard(flyerPts, {
-    paper: H.paper, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 110, seed: seed + 7,
+    paper: H.paper, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 200, seed: seed + 7,
     paint: (P) => {
       P.fill('#f0eadc');
       P.emboss((rg) => { rg.fillRect(-0.5, 1.18, 1.0, 0.26); }, { color: C.crimson, depth: 0.9, bevelPx: 3.2 });
-      P.layer((g) => {
-        g.fillStyle = '#d5cec0';
-        g.fillRect(-0.42, 0.5, 0.84, 0.6);
-        g.fillStyle = '#181513';
-        circle(g, 0, 0.86, 0.14);
-        D.poly(g, [[-0.22, 0.52], [0.22, 0.52], [0.14, 0.74], [-0.14, 0.74]]);
-      }, '#d5cec0', { depth: 0.55 });
-      P.emboss((rg) => { D.poly(rg, [[0.08, 0.94], [0.25, 1.02], [0.21, 0.86]]); }, { color: C.crimson, depth: 0.95, bevelPx: 2.8 });
+      P.layer((g) => { g.fillStyle = '#d5cec0'; g.fillRect(-0.42, 0.5, 0.84, 0.62); }, '#d5cec0', { depth: 0.55 });
+      P.draw((g) => {   // the photograph: a child with a fringe and two bunches, looking straight out
+        g.save(); g.beginPath(); g.rect(-0.42, 0.5, 0.84, 0.62); g.clip();
+        g.fillStyle = '#efe9dc'; fillU(g, sp([[-0.26, 0.5, 1], [0.26, 0.5, 1], [0.2, 0.62], [0.07, 0.68], [-0.07, 0.68], [-0.2, 0.62]], 4));
+        g.fillStyle = '#211c1a'; fillU(g, ell(0, 0.87, 0.2, 0.2), ell(-0.2, 0.8, 0.07, 0.11), ell(0.2, 0.8, 0.07, 0.11));
+        g.fillStyle = '#e6d6c0'; fillU(g, sp([[-0.14, 0.88], [-0.13, 0.76], [-0.06, 0.69], [0.06, 0.69], [0.13, 0.76], [0.14, 0.88], [0, 0.93]], 4), box(-0.035, 0.64, 0.07, 0.07));
+        g.fillStyle = '#211c1a'; fillU(g, ell(-0.06, 0.81, 0.016, 0.02), ell(0.06, 0.81, 0.016, 0.02), sp([[-0.15, 0.86], [-0.05, 0.95], [0.06, 0.955], [0.15, 0.86], [0.1, 0.9], [0, 0.9], [-0.1, 0.9]], 3));
+        g.strokeStyle = '#7a5a50'; g.lineWidth = 0.01; g.beginPath(); g.moveTo(-0.03, 0.735); g.quadraticCurveTo(0, 0.725, 0.03, 0.735); g.stroke();
+        g.restore();
+      });
+      P.emboss((rg) => { fillU(rg, sp([[0.14, 0.94], [0.2, 1.06, 1], [0.25, 0.96], [0.33, 0.98, 1], [0.26, 0.88], [0.3, 0.78, 1], [0.2, 0.86]], 3)); }, { color: C.crimson, depth: 0.95, bevelPx: 2.4 });
       P.draw((g) => {
         g.save();
         g.scale(1 / 110, -1 / 110);
-        g.font = `700 18px ${FONT_SERIF}`;
+        g.font = `700 17px ${FONT_SERIF}`;
         g.fillStyle = '#faf4e8';
         g.textAlign = 'center';
         g.fillText('寻 人 启 事', 0, -1.25 * 110);
@@ -419,10 +423,10 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
 export const createMacroNailRig = createUprightNailStage;
 
 /** 2d. Unobstructed 38°-Propped Carved Cedar Wooden Plaque (旧木牌: “娘 长命百岁”) */
-export function createWoodenPlaque(H, { x = 0, z = 2.35, scale = 1.18, seed = 851 } = {}) {
+export function createWoodenPlaque(H, { x = 0, z = 2.35, scale = 0.5, seed = 851, lean = -0.45 } = {}) {
   const pts = P2.deckleOutline(P2.shape.roundedRect(1.05, 1.66, 0.11), P2.rng(seed), { amp: 0.012, fine: 0.004 });
   const card = makeCard(pts, {
-    paper: H.paper, thickness: 0.1, edgeWidth: 0.06, pxPerUnit: 128, seed: seed + 1,
+    paper: H.paper, thickness: 0.1, edgeWidth: 0.06, pxPerUnit: 300, seed: seed + 1, back: 'mirror',
     paint: (P) => {
       P.gradient('#b88352', '#8c5d36');
       P.deboss((rg) => {
@@ -438,7 +442,7 @@ export function createWoodenPlaque(H, { x = 0, z = 2.35, scale = 1.18, seed = 85
         circle(g, 0, 1.5, 0.06);
         g.save();
         g.scale(1 / 128, -1 / 128);
-        g.font = `700 26px ${FONT_SERIF}`;
+        g.font = `700 25px ${FONT_SERIF}`;
         g.fillStyle = '#291508';
         g.textAlign = 'center';
         const chars = ['娘', '长', '命', '百', '岁'];
@@ -457,7 +461,7 @@ export function createWoodenPlaque(H, { x = 0, z = 2.35, scale = 1.18, seed = 85
   });
   const group = new H.THREE.Group();
   card.scale.setScalar(scale);
-  card.rotation.x = -0.45;
+  card.rotation.x = lean;
   card.rotation.z = -0.12;
   card.position.y = 0.06;
   group.userData.dofLabel = '旧木牌“娘 长命百岁”';
@@ -519,27 +523,17 @@ export function createCharcoalBrazier(H, { x = 1.6, z = 1.2, seed = 881 } = {}) 
 
 /** 2f. Blood-Stained Hemp Rope (沾血的绳索) */
 export function createBloodiedRope(H, { seed = 911 } = {}) {
-  const pts = P2.deckleOutline(P2.shape.roundedRect(1.05, 0.62, 0.22), P2.rng(seed), { amp: 0.018, fine: 0.006 });
-  const card = makeCard(pts, {
-    paper: H.paper, thickness: 0.07, edgeWidth: 0.04, pxPerUnit: 96, seed: seed + 1, back: 'mirror',
-    paint: (P) => {
-      P.fill('#a8906d');
-      P.emboss((rg) => {
-        rg.lineWidth = 0.065;
-        rg.strokeRect(-0.36, 0.14, 0.72, 0.34);
-        for (let x = -0.35; x <= 0.35; x += 0.14) {
-          rg.beginPath(); rg.moveTo(x, 0.1); rg.lineTo(x + 0.08, 0.52); rg.stroke();
-        }
-      }, { color: '#bfa680', depth: 0.92, bevelPx: 3.0 });
-      P.draw((g) => {
-        g.fillStyle = C.crimsonDark;
-        D.ell(g, 0.04, 0.32, 0.28, 0.16);
-        g.fillStyle = C.crimson;
-        D.ell(g, -0.04, 0.3, 0.18, 0.1);
-      });
-      P.felt(0.55);
-    },
-  });
+  const [pts, paint] = P2.drawnPiece((g, ink) => {
+    g.fillStyle = ink('#a8906d'); fillU(g, ell(0, 0.3, 0.5, 0.27), cap(0.3, 0.2, 0.74, 0.06, 0.05, 0.045), cap(-0.3, 0.42, -0.7, 0.6, 0.05, 0.045));
+    g.fillStyle = ink('#8a7350'); fillU(g, ell(0.0, 0.3, 0.3, 0.14));
+    g.fillStyle = ink('#3a2a1a', 'print'); fillU(g, ell(0.0, 0.3, 0.16, 0.06));
+    g.strokeStyle = ink('rgba(66,48,30,0.6)', 'print'); g.lineWidth = 0.014;
+    for (let k = 0; k < 26; k++) { const a = (k / 26) * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a); g.beginPath(); g.moveTo(c * 0.33, 0.3 + s2 * 0.16); g.lineTo(c * 0.48 + 0.02, 0.3 + s2 * 0.255); g.stroke(); }
+    g.beginPath(); g.ellipse(0, 0.3, 0.4, 0.2, 0, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = ink('rgba(139,21,26,0.9)', 'print'); fillU(g, ell(0.2, 0.2, 0.2, 0.1, -0.4), ell(0.56, 0.12, 0.14, 0.05, -0.3));
+    g.fillStyle = ink('rgba(196,30,36,0.8)', 'print'); fillU(g, ell(0.24, 0.18, 0.1, 0.05, -0.4));
+  }, { w: 1.7, h: 0.75, res: 120, name: 'rope-coil' });
+  const card = makeCard(pts, { paper: H.paper, thickness: 0.07, edgeWidth: 0.04, pxPerUnit: 150, seed: seed + 1, back: 'mirror', folds: [], contact: false, paint });
   const group = new H.THREE.Group();
   group.userData.dofLabel = '染血麻绳';
   group.userData.dofRole = 'heroProp';
@@ -838,7 +832,7 @@ export function buildCutawayRoom(H, {
         P.felt(0.45);
       },
     });
-    lampCard.position.set(x + 0.3, deckY + 3.35, z - 0.2);
+    lampCard.position.set(x + 0.3, deckY + 3.5, z - 1.6);
     lampCard.userData.allowOcclusion = true;
     lampCard.userData.dofLabel = '室内纸吊灯';
     lampCard.userData.dofRole = 'setPiece';
@@ -856,4 +850,128 @@ export function buildCutawayRoom(H, {
   };
 
   return { floor, backWall, leftWing, rightWing, props, deckY, setVisible };
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------
+// v3 additions
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The upper storey over the room's back wall: weatherboard, a tiled roof, one window. The window can hold the old
+ * mother's shadow and her pinwheel (which only turns when told to).
+ *   set({ lit: 0..1, watcher: bool, spin: seconds of turning })
+ */
+export function createUpperStorey(H, { x = 0, z = 0, w = 12.4, deckY = 0.36, wallH = 4.1, winX = -2.2, seed = 331 } = {}) {
+  const T = H.THREE, hh = 3.0, group = new T.Group();
+  const pts = P2.fromDrawing((g) => fillU(g, box(-w / 2, 0, w, hh), [[-w / 2 - 0.7, hh - 0.1], [w / 2 + 0.7, hh - 0.1], [w / 2 - 0.9, hh + 1.7], [-w / 2 + 0.9, hh + 1.7]]), { w: w + 2, h: hh + 1.9, res: 40, name: 'upper-storey' });
+  const facade = makeCard(pts, {
+    paper: H.paper, thickness: 0.1, edgeWidth: 0.06, pxPerUnit: 52, seed, back: 'kraft',
+    paint: (P) => {
+      P.gradient('#5f6068', '#4a4c55');
+      P.draw((g) => { g.strokeStyle = 'rgba(24,26,34,0.4)'; g.lineWidth = 0.035; for (let y = 0.3; y < hh; y += 0.3) { g.beginPath(); g.moveTo(-w / 2, y); g.lineTo(w / 2, y); g.stroke(); } });
+      P.layer((g) => fillU(g, [[-w / 2 - 0.7, hh - 0.1], [w / 2 + 0.7, hh - 0.1], [w / 2 - 0.9, hh + 1.7], [-w / 2 + 0.9, hh + 1.7]]), C.roofDark, { depth: 0.9 });
+      P.draw((g) => { g.strokeStyle = 'rgba(12,14,20,0.5)'; g.lineWidth = 0.03; for (let k = 0; k < 5; k++) { const y = hh + 0.15 + k * 0.33; g.beginPath(); g.moveTo(-w / 2 - 0.5 + k * 0.3, y); g.lineTo(w / 2 + 0.5 - k * 0.3, y); g.stroke(); } });
+      P.layer((g) => fillU(g, box(winX - 1.25, 0.55, 2.5, 2.0)), C.timber, { depth: 0.7 });
+      P.layer((g) => fillU(g, box(winX - 1.1, 0.7, 2.2, 1.7)), '#191a20', { depth: 0.5 });
+      P.felt(0.5);
+    },
+  });
+  group.add(facade);
+  const pane = makeCard(P2.shape.rect(2.2, 1.7), {
+    paper: H.paper, thickness: 0.03, edgeWidth: 0, pxPerUnit: 70, seed: seed + 3, glowColor: '#e8b872', glow: 1.2,
+    paint: (P) => {
+      P.gradient('#f0cf96', '#d9a860');
+      P.glow((gc) => { gc.fillStyle = '#fff'; gc.fillRect(-1.1, 0, 2.2, 1.7); });
+      P.draw((g) => { g.fillStyle = '#3a2c22'; g.fillRect(-0.03, 0, 0.06, 1.7); g.fillRect(-1.1, 0.82, 2.2, 0.06); });
+    },
+  });
+  pane.position.set(winX, 0.7, 0.07);
+  group.add(pane);
+  // her shadow on the paper: the bun, the hunched shoulders, one fist holding the stick
+  const shadowPts = P2.fromDrawing((g) => fillU(g, sp([[-0.62, 0, 1], [0.62, 0, 1], [0.6, 0.5], [0.42, 0.78], [0.14, 0.86], [-0.14, 0.86], [-0.42, 0.78], [-0.6, 0.5]], 4), ell(0.02, 1.08, 0.27, 0.3), ell(0.1, 1.4, 0.13, 0.11),
+    cap(0.5, 0.4, 0.78, 0.74, 0.07, 0.06), cap(0.78, 0.7, 0.8, 1.42, 0.022)), { w: 2.0, h: 1.7, res: 90, name: 'window-watcher' });
+  const watcher = makeCard(shadowPts, { paper: H.paper, thickness: 0.02, edgeWidth: 0, pxPerUnit: 90, seed: seed + 5, paint: (P) => { P.fill('#0b0a0c'); } });
+  watcher.position.set(winX - 0.2, 0.7, 0.1);
+  const wheelPts = P2.fromDrawing((g) => { for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, c = Math.cos(a), s2 = Math.sin(a), q = (px, py) => [px * c - py * s2, 0.34 + px * s2 + py * c]; fillU(g, [q(0, 0), q(0.3, 0.02), q(0.3, 0.16), q(0.1, 0.14)]); } fillU(g, ell(0, 0.34, 0.06)); }, { w: 0.8, h: 0.7, res: 110, name: 'window-pinwheel' });
+  const wheel = makeCard(wheelPts, { paper: H.paper, thickness: 0.02, edgeWidth: 0, pxPerUnit: 110, seed: seed + 7, paint: (P) => { P.fill('#0b0a0c'); } });
+  wheel.position.set(0, -0.34, 0);
+  const rotor = new T.Group(); rotor.position.set(winX + 0.6, 0.7 + 1.42, 0.115); rotor.add(wheel);
+  group.add(watcher, rotor);
+  const light = new T.PointLight('#f0c080', 0, 9); light.position.set(winX, 1.5, 1.4); group.add(light);
+  const handle = H.popup(null, null, { node: group, height: hh + 1.7, x, z, yaw: 0, level: true, sight: false });
+  handle.group.position.y = deckY + wallH;
+  handle.group.userData.allowOcclusion = true; handle.group.userData.dofLabel = '二楼与窗'; handle.group.userData.dofRole = 'backdrop';
+  H.glowing(handle.group);
+  const set = ({ lit = 0.5, watcher: on = false, spin = 0 } = {}) => {
+    watcher.visible = rotor.visible = !!on;
+    rotor.rotation.z = spin * 3.2;
+    handle.group.traverse((o) => o.userData?.setGlow?.(1.25 * lit));
+    light.intensity = 1.6 * lit;
+  };
+  set({});
+  return { handle, set, windowPos: [x + winX, deckY + wallH + 1.55, z + 0.1] };
+}
+
+/** Rain as thin paper threads: every thread's place is a pure function of film time. update(t, amount 0..1) */
+export function createRain(H, { x0 = -20, x1 = 40, z0 = -10, z1 = 14, top = 15, count = 520, seed = 5, slant = 0.22 } = {}) {
+  const T = H.THREE, r = P2.rng(seed);
+  const geo = new T.PlaneGeometry(0.028, 1);
+  const mat = new T.MeshBasicMaterial({ color: '#c9d6ee', transparent: true, opacity: 0.34, depthWrite: false, side: T.DoubleSide, fog: false });
+  const mesh = new T.InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false; mesh.raycast = () => {}; mesh.renderOrder = 4;
+  mesh.userData.dofRole = 'ignore'; mesh.userData.allowOcclusion = true;
+  const seeds = Array.from({ length: count }, () => [r(), r(), r(), 0.7 + r() * 0.6, 0.6 + r() * 0.9]);
+  const m = new T.Matrix4(), q = new T.Quaternion().setFromEuler(new T.Euler(0, 0, -slant)), v = new T.Vector3(), sc = new T.Vector3();
+  H.scene.add(mesh);
+  return {
+    mesh,
+    update(t, amount = 1) {
+      mesh.visible = amount > 0.01; if (!mesh.visible) return;
+      mat.opacity = 0.34 * amount;
+      for (let i = 0; i < count; i++) {
+        const [a, b, c, sp0, len] = seeds[i], fall = (c + t * sp0 * 1.25) % 1;
+        const y = top * (1 - fall);
+        v.set(x0 + a * (x1 - x0) + (top - y) * slant, y, z0 + b * (z1 - z0)); sc.set(1, len, 1);
+        m.compose(v, q, sc); mesh.setMatrixAt(i, m);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+/**
+ * The grave on the river bank: a dark pit, the rolled mat laid in it, and the earth that goes back on top.
+ *   set({ mat: bool (the mat is in the pit), fill: 0..1 (earth shovelled in), squash: 0..1 (beaten flat), jolt })
+ */
+export function createBurial(H, { x = 23.2, z = 2.2, seed = 961 } = {}) {
+  const T = H.THREE, r = P2.rng(seed), group = new T.Group();
+  const flat = (card, y) => { const g = new T.Group(); card.rotation.x = -Math.PI / 2; g.add(card); g.position.y = y; return g; };
+  const pitPts = P2.roughen(sp([[-1.9, 0], [-1.5, 0.62], [0, 0.78], [1.5, 0.66], [1.95, 0], [1.5, -0.66], [0, -0.8], [-1.5, -0.62]], 5), r);
+  const pit = makeCard(pitPts, { paper: H.paper, thickness: 0.02, edgeWidth: 0, pxPerUnit: 60, seed, folds: [], contact: false, paint: (P) => { P.gradient('#17130f', '#0d0b09'); P.innerShade('#000000', { alpha: 0.6, blurPx: 16 }); } });
+  group.add(flat(pit, 0.03));
+  const mat = createBodyBundle(H, seed + 2); mat.rotation.x = -Math.PI / 2;
+  const matG = new T.Group(); matG.add(mat); matG.position.y = 0.1; matG.rotation.y = 0.08;
+  group.add(matG);
+  // the spoil heap beside the pit, and the earth over her
+  const earth = (w, h, sd) => makeCard(P2.roughen(P2.shape.mound(P2.rng(sd), { w, h, lobes: 4, depth: 0.08 }), P2.rng(sd + 1)), {
+    paper: H.paper, thickness: 0.09, edgeWidth: 0.05, pxPerUnit: 70, seed: sd, back: 'mirror',
+    paint: (P) => { P.gradient('#5a4a3a', '#3b3026'); P.marks('dot', { color: '#201811', alpha: 0.45, size: 0.035, density: 1.4 }); P.marks('dot', { color: '#8a7860', alpha: 0.35, size: 0.02, density: 0.8 }); P.felt(0.5); },
+  });
+  const heap = earth(2.3, 1.0, seed + 5); heap.position.set(-2.3, 0, -0.7);
+  const cover = earth(3.9, 0.95, seed + 8); cover.position.set(0, 0, 0.5);
+  const coverFlat = flat(earth(3.9, 1.5, seed + 11), 0.14); coverFlat.children[0].position.z = 0.75;
+  group.add(heap, cover, coverFlat);
+  group.position.set(x, 0, z);
+  group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  group.userData.dofLabel = '埋尸坑'; group.userData.dofRole = 'heroProp'; group.userData.allowOcclusion = true;
+  H.scene.add(group);
+  const set = ({ mat: on = false, fill = 0, squash = 0, jolt = 0 } = {}) => {
+    group.visible = true; matG.visible = !!on && fill < 0.98;
+    heap.scale.set(1, Math.max(0.02, 1 - 0.8 * fill), 1);
+    cover.visible = fill > 0.02; cover.scale.set(0.5 + 0.5 * fill, Math.max(0.02, fill * (1 - 0.45 * squash) - 0.05 * jolt), 1);
+    coverFlat.visible = fill > 0.5;
+  };
+  set({});
+  return { group, set, pos: [x, 0.5, z] };
 }
