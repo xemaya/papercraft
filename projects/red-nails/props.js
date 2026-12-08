@@ -637,6 +637,7 @@ export function buildCutawayRoom(H, {
   x = 0, z = 0, w = 12.6, d = 7.2, wallH = 4.1,
   floorCol = C.tatami, wallCol = C.wallInt,
   leftWall = true, rightWall = true, furnish = true, tableOffsetX = 1.6,
+  leftDoorway = 0,           // leave this much of the left wall's front end open: a way out (see `doorHinge` on the result)
   seed = 311,
 } = {}) {
   const deckY = 0.36;
@@ -725,8 +726,12 @@ export function buildCutawayRoom(H, {
   backWall.group.userData.dofRole = 'setPiece';
   H.glowing(backWall.group);
 
+  let doorHinge = null;
   const makeSideWall = (side) => {
-    const sw = d * 0.92;
+    const full = d * 0.92, gap = side < 0 ? leftDoorway : 0, sw = full - gap, yaw = -side * (Math.PI * 0.44);
+    // the wall's own +x runs toward the back of the room; a doorway shortens it from the front and slides it back
+    const cx = x + side * (w * 0.5 - 0.12) + 0.5 * gap * Math.cos(yaw), cz = z - 0.15 - 0.5 * gap * Math.sin(yaw);
+    if (gap > 0) doorHinge = { x: cx - 0.5 * sw * Math.cos(yaw), z: cz + 0.5 * sw * Math.sin(yaw), yaw, width: gap };
     const wall = H.popup(P2.shape.rect(sw, wallH), (P) => {
       P.gradient(P2.shade(wallCol, -0.04), P2.shade(wallCol, -0.14));
       P.layer((g) => {
@@ -742,13 +747,7 @@ export function buildCutawayRoom(H, {
         g.fillRect(1.52, 0.82, 0.09, 2.24);
       }, C.timber, { depth: 0.65 });
       P.felt(0.5);
-    }, {
-      x: x + side * (w * 0.5 - 0.12),
-      z: z - 0.15,
-      yaw: -side * (Math.PI * 0.44),
-      level: true,
-      sight: false,
-    });
+    }, { x: cx, z: cz, yaw, level: true, sight: false });
     wall.group.position.y = deckY;
     wall.group.userData.allowOcclusion = true;
     wall.group.userData.dofLabel = side < 0 ? '室内左侧墙' : '室内右侧墙';
@@ -849,7 +848,7 @@ export function buildCutawayRoom(H, {
     for (const p of props) p.group.visible = v;
   };
 
-  return { floor, backWall, leftWing, rightWing, props, deckY, setVisible };
+  return { floor, backWall, leftWing, rightWing, props, deckY, setVisible, doorHinge };
 }
 
 

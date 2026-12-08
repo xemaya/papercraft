@@ -98,8 +98,8 @@ export function buildSplitPanic() {
 
   const putTree = makeDeadTreeFactory(H, 311);
   const putShrub = makeShrubFactory(H, 321, '#3d4740', '#505c53');
-  for (const [x, z] of [[-19.5, -7.5], [-12.6, -8.2], [-6.2, -8.0], [13.5, -8.2], [16.5, -2.5]]) putTree(x, z);
-  for (const [x, z] of [[-18.8, -5.8], [-12.6, -5.8], [-6.0, -5.6], [12.4, -4.8]]) {
+  for (const [x, z] of [[-20.8, -8.4], [-12.6, -8.6], [-6.2, -8.0], [13.5, -8.2], [16.5, -2.5]]) putTree(x, z);      // clear of the neighbours' walls and eaves
+  for (const [x, z] of [[-19.6, -5.8], [-12.7, -7.4], [-9.6, -8.0], [12.4, -4.8]]) {
     const sh = putShrub(x, z, { scale: 0.9 });
     sh.group.userData.allowOcclusion = true;
   }
@@ -273,7 +273,7 @@ export function buildSplitPanic() {
         const u = t - A.act5_red_nails;
         const toMom = smooth(7.6, 10.4, u), recoilDoor = smooth(35.0, 36.4, u), kneel = smooth(10.3, 11.2, u) * (1 - smooth(34.4, 35.0, u));
         man.pose({
-          x: lerp(lerp(0.75, 5.75, toMom), 4.4, recoilDoor), y: 0.36, z: lerp(lerp(-1.2, 0.35, toMom), 0.2, recoilDoor),
+          x: lerp(lerp(0.75, 5.75, toMom), 4.4, recoilDoor), y: 0.36, z: lerp(lerp(-1.2, 1.25, toMom), 0.2, recoilDoor),
           facing: recoilDoor > 0.3 ? -1 : 1, walk: Math.max(pulse(7.6, 10.4, u, 0.4), pulse(35.0, 36.4, u, 0.3)),
           kneel, reach: 0.8 * kneel, holdLipstick: u >= 3.3 && u < 34.4, hunch: 0.22 + 0.15 * smooth(3.3, 6, u) * (1 - toMom),
           armN: u < 7.6 && u >= 2.6 ? [lerp(0.06, 0.95, pulse(2.6, 5.4, u, 0.5)), 0.8] : null, tremble: kneel * 0.6, t,

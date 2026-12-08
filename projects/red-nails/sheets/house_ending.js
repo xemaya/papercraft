@@ -29,6 +29,9 @@ import {
   DRAWER_POS,
   WIPE_NAIL_POS,
   MAN_CONFESS_POS,
+  MOTHER_FIRE_POS,
+  LANE_Z,
+  OUT_X,
   motherAct7At,
   shotsHouseEnding,
 } from '../shots.js';
@@ -89,22 +92,32 @@ export function buildHouseEnding() {
   // 1. Richly Furnished Living Room (x: -7.0..7.0, z: -4.0..3.4)
   const room = buildCutawayRoom(H, {
     x: 0, z: -0.4, w: 14.0, d: 7.4, wallH: 4.1,
-    leftWall: true, rightWall: true, furnish: true, tableOffsetX: -3.4, seed: 711,
+    leftWall: true, rightWall: true, furnish: true, tableOffsetX: -3.4, leftDoorway: 1.9, seed: 711,
   });
 
-  const frontDoor = H.popup(P2.shape.rect(2.0, 3.6), (P) => {
+  // The way out is a real doorway at the front end of the left wall. The leaf hangs on the wall's end and stands open
+  // outward; nobody walks through a wall, and nobody has to vanish behind anything.
+  const HINGE = room.doorHinge, DOOR_W = HINGE.width;
+  const frontDoor = H.popup(P2.shape.rect(DOOR_W, 4.0), (P) => {
     P.gradient('#4f3c2f', '#3b2c22');
     P.layer((g) => {
       g.fillStyle = '#cfc2aa';
-      for (let y = 1.6; y < 3.2; y += 0.55) g.fillRect(-0.74, y, 1.48, 0.38);
+      for (let y = 1.75; y < 3.5; y += 0.6) g.fillRect(-0.68, y, 1.36, 0.42);
+      g.fillStyle = '#b89a5a'; g.fillRect(-0.8, 1.2, 0.1, 0.34);
     }, '#4f3c2f', { depth: 0.6 });
     P.felt(0.5);
-  }, { x: -5.5, z: 2.35, yaw: 0.28, level: true, startFlat: true, sight: false });
+  }, { x: HINGE.x - DOOR_W / 2, z: HINGE.z, yaw: 0, level: true, sight: false });
+  /** k = 0 standing open (out into the yard), 1 shut (in line with the wall) */
+  const setDoor = (k) => {
+    const ry = k * HINGE.yaw;
+    frontDoor.group.rotation.y = ry;
+    frontDoor.group.position.x = HINGE.x - 0.5 * DOOR_W * Math.cos(ry);
+    frontDoor.group.position.z = HINGE.z + 0.5 * DOOR_W * Math.sin(ry);
+  };
   frontDoor.group.position.y = 0.36;
   frontDoor.group.userData.allowOcclusion = true;
   frontDoor.group.userData.dofLabel = '入户木门';
   frontDoor.group.userData.dofRole = 'setPiece';
-  H.cue(A.act6_plaque + 48.6, () => H.fold(frontDoor, true));
 
   const cabinet = H.popup(P2.shape.rect(2.3, 1.55), (P) => {
     P.gradient('#594132', '#422f24');
@@ -236,7 +249,6 @@ export function buildHouseEnding() {
   const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 79, wind: [0.18, 0.08] });
   life.motes({ count: 44, rise: true, glow: true, colors: ['#ffba66', '#e05826'], day: 0.4, night: 1.0 });
 
-  const MOTHER_FIRE_X = 3.55;
   H.onStep((t, dt) => {
     const inAct7 = t >= A.act7_truth, u = t - A.act6_plaque, w = t - A.act7_truth;
     const inWarmFb = u >= 15.0 && u < 27.5;        // 210.0 - 222.5s
@@ -278,7 +290,7 @@ export function buildHouseEnding() {
     plaque.root.visible = plaqueVisible;
     if (plaqueVisible) {
       const dropK = smooth(6.6, 7.05, u), skid = smooth(7.05, 7.5, u);
-      plaque.root.position.set(lerp(-1.3, PLAQUE_ROOT_POS[0], dropK), lerp(1.7, 0.36, dropK * dropK), lerp(1.5, PLAQUE_ROOT_POS[2], 0.75 * dropK + 0.25 * skid));
+      plaque.root.position.set(lerp(-1.3, PLAQUE_ROOT_POS[0], dropK), lerp(1.7, 0.36, dropK * dropK), lerp(1.35, PLAQUE_ROOT_POS[2], 0.7 * dropK + 0.3 * skid));
       plaque.card.rotation.z = lerp(1.2, -0.12, dropK);
     }
 
@@ -286,7 +298,7 @@ export function buildHouseEnding() {
     if (inAct7 && w >= 48.95 && !hidePresent) {
       const fall = smooth(48.95, 49.45, w), ash = smooth(49.6, 54.5, w);
       plaque.root.visible = true;
-      plaque.root.position.set(lerp(MOTHER_FIRE_X + 1.0, BRAZIER_POS[0] - 0.05, fall), 0.36 + lerp(2.9, 0.98 - 0.45 * ash, fall * fall), lerp(-0.1, BRAZIER_POS[2] + 0.5, fall));
+      plaque.root.position.set(lerp(MOTHER_FIRE_POS[0] + 1.25, BRAZIER_POS[0] - 0.05, fall), 0.36 + lerp(2.9, 0.98 - 0.45 * ash, fall * fall) + 0.35 * Math.sin(Math.PI * fall), lerp(0.25, BRAZIER_POS[2] + 0.5, fall));
       plaque.card.rotation.z = lerp(0.3, 1.45, fall);
     }
 
@@ -298,14 +310,14 @@ export function buildHouseEnding() {
     rope.root.visible = inFire;
     if (inFire) {
       const fall = smooth(41.2, 41.7, w), ash = smooth(42, 52, w);
-      rope.root.position.set(BRAZIER_POS[0] - 0.1, 0.36 + lerp(1.75, 0.95 - 0.3 * ash, fall), BRAZIER_POS[2] + 0.5);
+      rope.root.position.set(lerp(MOTHER_FIRE_POS[0] + 1.1, BRAZIER_POS[0] - 0.1, fall), 0.36 + lerp(1.75, 0.95 - 0.3 * ash, fall) + 0.3 * Math.sin(Math.PI * fall), lerp(0.3, BRAZIER_POS[2] + 0.5, fall));
       rope.card.rotation.x = lerp(-0.2, -1.1, fall); rope.root.scale.setScalar(1 - 0.5 * ash);
     }
 
     // 1960-something, the apricot tree in flower
     if (inWarmFb) {
       const wu = u - 15.0, runUp = smooth(0.3, 3.6, wu), hugK = smooth(8.0, 9.2, wu);
-      youngBoy.pose({ x: lerp(-7.6, lerp(-4.75, -4.3, hugK), runUp), y: 0.48, z: WARM_FB_POS[2], facing: 1, walk: pulse(0.3, 3.6, wu, 0.3), offer: smooth(3.4, 4.4, wu) * (1 - hugK), hug: hugK, tiptoe: smooth(3.6, 4.4, wu) * (1 - hugK), showGift: wu < 7.2 });
+      youngBoy.pose({ x: lerp(-7.6, lerp(-4.75, -4.3, hugK), runUp), y: 0.48, z: WARM_FB_POS[2] + 0.7, facing: 1, walk: pulse(0.3, 3.6, wu, 0.3), offer: smooth(3.4, 4.4, wu) * (1 - hugK), hug: hugK, tiptoe: smooth(3.6, 4.4, wu) * (1 - hugK), showGift: wu < 7.2 });
       youngMom.pose({ x: -3.4, y: 0.48, z: WARM_FB_POS[2], facing: -1, kneel: 1, receive: smooth(4.6, 6.2, wu) * (1 - hugK), embrace: hugK });
     }
 
@@ -316,11 +328,12 @@ export function buildHouseEnding() {
       fbMomPlaque.root.visible = !sceneA;
       if (sceneA) {
         const flee = smooth(0.2, 2.6, cu);
-        fbSonFlee.pose({ x: lerp(-0.6, -6.5, flee), y: 0, z: -11.2, facing: -1, run: 1, phase: cu * 9, hold: false });
-        fbGirl.root.position.set(-0.6, 0.02, -10.9);
+        fbSonFlee.pose({ x: lerp(-1.5, -6.9, flee), y: 0, z: -11.9, facing: -1, run: 1, phase: cu * 9, hold: false });
+        fbGirl.root.position.set(-0.6, 0.02, -10.7);
         fbGirl.card.rotation.z = 0.035 * Math.sin(cu * 7) * pulse(1.2, 5.6, cu, 0.5);          // she is breathing
         const come = smooth(1.6, 4.6, cu), down = smooth(4.7, 5.9, cu);
-        fbMomKiller.pose({ x: lerp(8.6, 2.15, come), y: 0, z: -11.7, hunch: 0.05 + 0.65 * down, crouch: 1.4 * down, revealTruth: 1, holdRope: 1 - 0.3 * down, reachDown: down, shuffle: come < 1 ? 1 : 0, headTilt: 0.05 * Math.sin(cu * 30) * pulse(5.9, 7.4, cu, 0.3) });
+        // bent double over her from behind: nothing of her goes into the ground
+        fbMomKiller.pose({ x: lerp(8.6, 2.1, come), y: 0, z: -12.15, hunch: 0.05 + 1.25 * down, crouch: 0, revealTruth: 1, holdRope: 1 - 0.3 * down, reachDown: down, shuffle: come < 1 ? 1 : 0, headTilt: 0.05 * Math.sin(cu * 30) * pulse(5.9, 7.4, cu, 0.3) });
       } else {
         const out = smooth(7.9, 9.0, cu), tuck = smooth(10.6, 12.2, cu), again = smooth(12.6, 13.6, cu);
         fbMomPlaque.pose({
@@ -336,38 +349,47 @@ export function buildHouseEnding() {
     if (hidePresent) {
       for (const o of [man, wife, son, mother, cop1, cop2]) o.root.visible = false;
     } else if (!inAct7) {
-      const stopAt = 7.0, resume = smooth(27.6, 28.6, u) * (1 - smooth(28.2, 29.2, u)), exit = smooth(43.0, 48.2, u), gone = u >= 48.5;
-      const go = smooth(0.6, stopAt, u), freed = smooth(39.0, 44.0, u);
-      const mx = lerp(lerp(0.9, -1.25, go) - 0.25 * resume, MOTHER_CENTER_POS[0], freed), mz = lerp(lerp(0.3, 1.2, go), MOTHER_CENTER_POS[2], freed);
+      // Depth is kept in lanes: the old woman at the back, the family on LANE_Z, nobody astride anybody else.
+      const stopAt = 7.0, go = smooth(0.6, stopAt, u), fetch = smooth(36.9, 39.8, u), drag = smooth(39.8, 41.4, u), freed = smooth(38.0, 43.0, u);
+      const exit = smooth(42.0, 43.2, u), march = 2.5 * Math.max(0, u - 42.0) * exit, walkK = march > 0.02 ? 0.8 : 0;   // one file, one stride, out through the doorway
+      const floorY = (x) => 0.36 * smooth(-7.9, -7.1, x);                                                        // and down off the boards outside
+      const mx = lerp(lerp(0.9, -1.25, go), MOTHER_CENTER_POS[0], freed), mz = lerp(0.2, MOTHER_CENTER_POS[2], freed);
       set(mother, true);
-      mother.pose({ x: mx, y: 0.36, z: mz, yaw: 0, hunch: 0.95, crouch: 0.1, redNails: true, senileTime: gone ? 0 : t, shuffle: u < stopAt || freed > 0.02 ? 1 : 0 });
+      mother.pose({ x: mx, y: 0.36, z: mz, yaw: 0, hunch: 0.95, crouch: 0.1, redNails: true, senileTime: u < 48.5 ? t : 0, shuffle: u < stopAt || (freed > 0.02 && freed < 0.98) ? 1 : 0 });
       handPlaque.root.visible = false;
-
-      const walkK = exit > 0.02 && exit < 0.98 ? 0.8 : 0;
-      if (set(man, !gone)) {
-        const toPlaque = smooth(7.6, 9.4, u), kneel = smooth(9.3, 10.3, u) * (1 - smooth(42.0, 42.8, u)), shout = pulse(27.9, 32.0, u, 0.3), confess = smooth(32.0, 33.0, u) * (1 - smooth(41, 42, u));
-        man.pose({
-          x: lerp(lerp(2.6, MAN_CONFESS_POS[0], toPlaque), -6.2, exit), y: 0.36, z: lerp(lerp(0.7, MAN_CONFESS_POS[2], toPlaque), 2.1, exit), facing: -1,
-          walk: Math.max(pulse(7.6, 9.4, u, 0.3), walkK), kneel2: kneel, hunch: 0.3 + 0.3 * confess, nod: 0.3 * confess - 0.25 * shout,
+      {
+        const toPlaque = smooth(7.6, 9.4, u), kneel = smooth(9.3, 10.3, u) * (1 - smooth(41.0, 42.0, u)), shout = pulse(27.9, 32.0, u, 0.3), confess = smooth(32.0, 33.0, u) * (1 - smooth(41, 42, u));
+        const x = lerp(2.5, MAN_CONFESS_POS[0], toPlaque) - march;
+        if (set(man, x > OUT_X)) man.pose({
+          x, y: floorY(x), z: lerp(1.15, LANE_Z, toPlaque), facing: -1, walk: Math.max(pulse(7.6, 9.4, u, 0.3), walkK), kneel2: kneel, hunch: 0.3 + 0.3 * confess, nod: 0.3 * confess - 0.25 * shout,
           reach: kneel * (1 - shout) * (1 - confess) * 0.75, armN: shout > 0.05 ? [lerp(0.9, 1.3, shout), 0.12] : null, tremble: kneel, t,
         });
       }
-      if (set(wife, !gone)) {
-        const rush = smooth(36.6, 37.6, u);
-        wife.pose({ x: lerp(lerp(3.8, 1.9, rush), -7.2, exit), y: 0.36, z: lerp(lerp(0.3, 1.9, rush), 2.2, exit), facing: -1, walk: Math.max(pulse(36.6, 37.6, u, 0.25), walkK), panic: Math.max(0.3, pulse(31.0, 43.0, u, 0.5)), point: 0.6 * pulse(37.4, 40.6, u, 0.3), cover: 0.8 * pulse(7.2, 14.8, u, 0.5), t });
+      {
+        const rush = smooth(36.6, 37.6, u), x = lerp(3.4, 2.05, rush) - march;
+        if (set(wife, x > OUT_X)) wife.pose({ x, y: floorY(x), z: lerp(0.35, LANE_Z, rush), facing: -1, walk: Math.max(pulse(36.6, 37.6, u, 0.25), walkK), panic: Math.max(0.3, pulse(31.0, 42.0, u, 0.5)), point: 0.5 * pulse(37.6, 40.6, u, 0.3), cover: 0.8 * pulse(7.2, 14.8, u, 0.5), t });
       }
-      if (set(son, u >= 39.6 && !gone)) {
-        const pullIn = smooth(39.6, 42.2, u);
-        son.pose({ x: lerp(lerp(7.4, 4.2, pullIn), -8.0, exit), y: 0.36, z: lerp(-0.6, 2.3, exit), facing: -1, walk: Math.max(pulse(39.6, 42.2, u, 0.3), walkK), cower: 0.8, hold: false });
+      {
+        // the son has been in the corner by the brazier all along, making himself small
+        const x = lerp(5.0, 3.85, drag) - march;
+        if (set(son, x > OUT_X)) son.pose({ x, y: floorY(x), z: LANE_Z, facing: -1, walk: Math.max(pulse(39.8, 41.4, u, 0.3), walkK), cower: 0.9 - 0.2 * drag, hold: false });
       }
-      set(cop1, !gone); set(cop2, !gone);
-      if (!gone) {
-        // the tall one leads the way to the door; the heavy one has her by the arm, and lets go to fetch the boy
-        const toFamily = smooth(41.0, 42.4, u), fetch = smooth(38.2, 39.6, u), back = smooth(39.6, 42.2, u);
-        cop1.pose({ x: lerp(lerp(lerp(-1.4, -3.9, go), 1.4, toFamily), -5.4, exit), y: 0.36, z: lerp(lerp(0.9, 1.5, toFamily), 1.95, exit), facing: exit > 0.05 || (toFamily < 0.5 && u < 7.0) ? -1 : 1, walk: Math.max(pulse(0.6, stopAt, u, 0.3) * 0.5, pulse(41, 42.4, u, 0.2), walkK), flashlight: false, note: false, hold: 0.8 * toFamily * (1 - exit), nod: u > 7 && u < 15 ? 0.3 : 0, t });
-        cop2.pose({ x: lerp(lerp(lerp(mx + 1.25, 6.4, fetch), 5.3, back), -6.9, exit), y: 0.36, z: lerp(lerp(mz - 0.1, -0.6, fetch), 2.05, exit), facing: fetch > 0.05 && back < 0.05 ? 1 : -1, walk: Math.max(pulse(0.6, stopAt, u, 0.3) * 0.5, pulse(38.2, 42.2, u, 0.3), walkK), flashlight: false, note: false, hold: Math.max(1 - fetch, back * (1 - exit)), t });
+      {
+        // the tall one leads toward the door, waits there, comes back for the family, and leads them out
+        const back = smooth(39.4, 41.0, u), x = lerp(lerp(-1.4, -3.9, go), -1.55, back) - march, turned = (u > 7.4 && exit < 0.02);
+        if (set(cop1, x > OUT_X)) cop1.pose({ x, y: floorY(x), z: LANE_Z, facing: turned ? 1 : -1, walk: Math.max(pulse(0.6, stopAt, u, 0.3) * 0.5, pulse(39.4, 41.0, u, 0.2), walkK), flashlight: false, note: false, armN: back > 0.6 && exit < 0.02 ? [0.7, 0.2] : null, nod: u > 7.4 && u < 15 ? 0.25 : 0, t });
       }
+      {
+        // the heavy one stands behind her with a hand on her shoulder; after the confession he goes round the back of
+        // the family for the boy (never through them), and brings up the rear
+        const p0 = [mx + 1.15, mz - 0.75], w1 = [3.4, 0.6], w2 = [6.55, 1.0], w3 = [6.55, LANE_Z];
+        const seg = fetch < 0.45 ? [p0, w1, fetch / 0.45] : fetch < 0.8 ? [w1, w2, (fetch - 0.45) / 0.35] : [w2, w3, (fetch - 0.8) / 0.2];
+        const x = lerp(seg[0][0], seg[1][0], seg[2]) - 1.15 * drag - march, z = lerp(seg[0][1], seg[1][1], seg[2]);
+        if (set(cop2, x > OUT_X)) cop2.pose({ x, y: floorY(x), z, facing: fetch > 0.02 && fetch < 0.85 ? 1 : -1, walk: Math.max(pulse(0.6, stopAt, u, 0.3) * 0.5, pulse(36.9, 39.8, u, 0.3), pulse(39.8, 41.4, u, 0.3), walkK), flashlight: false, note: false, hold: 0.8 * (1 - smooth(36.6, 37.0, u)), armN: fetch > 0.9 && exit < 0.02 ? [0.85, 0.25] : null, t });
+      }
+      setDoor(smooth(48.25, 48.62, u));        // and it shuts behind the last of them
     } else {
+      setDoor(1);
       for (const o of [man, wife, son, cop1, cop2]) o.root.visible = false;
       mother.root.visible = true;
       mother.pose({ ...M7.pose, y: 0.36 });

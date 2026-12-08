@@ -151,14 +151,14 @@ export function wifeAct2At(t) {
   const u = t - A.act2_courtyard;
   if (u < 15.2) {
     const out = smooth(0.3, 4.2, u), fall = smooth(7.15, 7.6, u), up = smooth(14.6, 15.2, u);
-    const x = lerp(0.9, 2.75, out) - 1.35 * fall, z = lerp(1.7, 3.75, out);
+    const x = lerp(0.9, 2.75, out) - 1.35 * fall, z = lerp(1.7, 3.4, out);          // she stops BEHIND the bushes (z 4.15): every layer of her is on one side of them
     return {
       x, y: x < 1.9 && z < 2.4 ? 0.36 : 0, z, facing: 1, walk: pulse(0.3, 4.2, u, 0.4),
       lean: lerp(0.06 + 0.3 * smooth(4.6, 6.6, u), -0.3 * (1 - up), fall), point: 0.7 * smooth(5.4, 6.9, u) * (1 - fall),
       sit: fall * (1 - up), recoil: fall * (1 - up), cover: fall * (1 - up), panic: 0.5 * smooth(8, 9, u) * (1 - up), nod: 0.2 * smooth(4.4, 5.4, u) * (1 - fall),
     };
   }
-  const k = smooth(15.5, 17.6, u), x = lerp(1.4, -2.6, k), z = lerp(3.75, 0.15, k);
+  const k = smooth(15.5, 17.6, u), x = lerp(1.4, -2.6, k), z = lerp(3.4, 0.15, k);
   return { x, y: x < 1.9 && z < 2.4 ? 0.36 : 0, z, facing: -1, walk: pulse(15.5, 17.6, u, 0.4), panic: smooth(17.6, 19, u) * (0.55 + 0.45 * smooth(32, 33, u)) };
 }
 
@@ -180,7 +180,7 @@ export function manAct23At(t) {
     };
   }
   const v = t - A.act3_disposal, gx = GRAVE_POS[0] - 1.95;
-  const haul = smooth(0.4, 13.4, v), x = lerp(5.5, gx, haul), z = lerp(2.9, GRAVE_POS[2] + 0.25, haul);
+  const haul = smooth(0.4, 13.4, v), x = lerp(5.5, gx, haul), z = lerp(2.9, GRAVE_POS[2] - 0.15, haul);   // between the spoil heap (z - 0.7) and the earth over her (z + 0.5), astride neither
   const base = { x, z, y: 0, facing: 1 };
   if (v < 14.3) return { ...base, walk: pulse(0.4, 13.4, v, 0.6) * 0.72, hunch: 0.42, carry: true, spade: -1.95, spadeGrip: 1.15 };
   if (v < 15.0) return { ...base, hunch: 0.3, spade: -1.95, spadeGrip: 1.15, nod: 0.3 };
@@ -299,18 +299,24 @@ export const UPRIGHT_NAIL_FOCUS = [4.5, 2.48, 2.42];
 
 /** the two officers through act 4: neighbour 1, neighbour 2, then this house's gate, and round to the back yard */
 export function policeAt(t) {
-  const u = t - A.act4_split;
-  let x, z = 0.9, walk = 0, knock = 0, aim = 0.62 + 0.12 * Math.sin(t * 2.3), lead = 1.75;
+  const u = t - A.act4_split, lead = 1.75;
+  let x, walk = 0, knock = 0, aim = 0.62 + 0.12 * Math.sin(t * 2.3);
   if (u < 17.5) { x = lerp(-17.2, -14.3, smooth(0.2, 2.6, u)); walk = pulse(0.2, 2.6, u, 0.4) * 0.75; knock = u > 2.9 && u < 4.3 ? (u - 2.9) / 1.4 : 0; }
   else if (u < 32.5) { x = lerp(-10.9, -8.6, smooth(17.5, 19.0, u)); walk = pulse(17.5, 19.0, u, 0.3) * 0.7; aim = 0.5; }
   else {
-    const go = smooth(37.4, 40.0, u);
-    x = lerp(-7.2, -4.7, smooth(32.5, 35.2, u)) + 3.4 * go; z = 0.9 - 6.2 * go; walk = Math.max(pulse(32.5, 35.2, u, 0.4), pulse(37.4, 40, u, 0.3)) * 0.8;
-    aim = lerp(0.85, 0.55, go) + 0.1 * Math.sin(t * 2.3);
+    x = lerp(-7.2, -4.7, smooth(32.5, 35.2, u)); walk = Math.max(pulse(32.5, 35.2, u, 0.4), pulse(36.2, 40, u, 0.3)) * 0.8;
+    aim = lerp(0.85, 0.55, smooth(36.2, 40.0, u)) + 0.1 * Math.sin(t * 2.3);
   }
+  // Round the back of the old house, in single file down the passage between the neighbour's gate and the side wall
+  // (x = -4): the heavy one first, the tall one steps across behind him and follows. Nobody goes through a wall.
+  const in2 = smooth(36.2, 37.0, u), back2 = smooth(36.2, 39.2, u), along2 = smooth(39.0, 40.0, u);
+  const in1 = smooth(36.2, 37.4, u), back1 = smooth(37.4, 40.0, u);
+  const c2 = { x: x + 0.7 * in2 + 1.8 * along2, z: 0.9 - 7.2 * back2, path: x + 0.7 * in2 + 1.8 * along2 + 7.2 * back2 };
+  const tuck = smooth(36.2, 36.7, u);       // he drops back level with the gate post BEFORE he steps across in front of it
+  const c1 = { x: x - lead + 2.45 * in1, z: 1.4 - 0.6 * tuck - 5.8 * back1, path: x + 2.45 * in1 + 0.6 * tuck + 5.8 * back1 };
   return {
-    cop1: { x: x - lead, z: z + 0.5, facing: 1, walk, phase: x * 2.05, aim, flashlight: true },
-    cop2: { x, z, facing: 1, walk, phase: x * 2.05 + 1.7, knock, note: true, flashlight: false },
+    cop1: { x: c1.x, z: c1.z, facing: 1, walk, phase: c1.path * 2.05, aim, flashlight: true },
+    cop2: { x: c2.x, z: c2.z, facing: 1, walk, phase: c2.path * 2.05 + 1.7, knock, note: true, flashlight: false },
   };
 }
 
@@ -475,14 +481,16 @@ export function shotsSplitPanic() {
 }
 
 // ---- Sheet 4: house_ending (Acts 6 & 7, 195.0 - 300.0s, 42 bars, 17 shots) ----
-export const PLAQUE_ROOT_POS = [-0.75, 0.36, 2.5];
-export const PLAQUE_FLOOR_POS = [-0.75, 0.78, 2.42];
+export const PLAQUE_ROOT_POS = [-0.75, 0.36, 2.78];
+export const PLAQUE_FLOOR_POS = [-0.75, 0.78, 2.7];
 export const WARM_FB_POS = [-4.2, 1.75, -11.5];
-export const MAN_CONFESS_POS = [0.55, 1.9, 2.2];
-export const MOTHER_CENTER_POS = [0.2, 2.15, 0.25];
-export const BRAZIER_POS = [4.9, 0.95, -0.2];
+export const LANE_Z = 1.95;                      // the one depth everybody is marched out along, in single file
+export const OUT_X = -12.5;                     // out through the doorway in the left wall and off into the dark: past here nobody is in any frame
+export const MAN_CONFESS_POS = [0.55, 1.9, LANE_Z];
+export const MOTHER_CENTER_POS = [0.2, 2.15, 0.1];
+export const BRAZIER_POS = [5.25, 0.95, -0.2];
 export const DRAWER_POS = [2.85, 1.2, -1.45];
-export const MOTHER_FIRE_POS = [3.55, 2.4, -0.35];
+export const MOTHER_FIRE_POS = [2.7, 2.4, -0.25];   // beside the brazier, clear of it: she reaches across to it
 export const WIPE_NAIL_POS = [0.2, 0.36, 2.4];
 export const WIPE_NAIL_FOCUS = [0.2, 2.48, 2.32];
 export const FB_MURDER_POS = [0.8, 1.65, -11.45];
@@ -496,13 +504,13 @@ export function motherAct7At(t) {
   const rope = w >= 20.2 && w < 41.2, lower = smooth(40.4, 41.2, w), plaque = w >= 42.6 && w < 49.0, toss = smooth(48.5, 49.0, w), sit = smooth(50.2, 52, w);
   const pose = {
     x, z, yaw: 0, hunch: 0.95 * (1 - smooth(5.8, 8.6, w)), revealTruth: smooth(8.8, 9.48, w), redNails: w < 17.2, senileTime: 0,
-    shuffle: (w > 17.7 && w < 19.2) || (w > 22.6 && w < 24.4) ? 0.6 : 0, crouch: 0.42 * sit,
+    shuffle: (w > 17.7 && w < 19.2) || (w > 22.6 && w < 24.4) ? 0.6 : 0, crouch: 0.3 * sit,
     headTilt: 0.06 * smooth(9.6, 11, w) * (1 - smooth(17, 18, w)), headTurn: plaque ? -0.22 * (1 - toss) : 0,
   };
   if (w >= 19.2 && w < 20.2) pose.reachDown = pulse(19.2, 20.2, w, 0.3);                 // into the drawer
   if (rope) pose.holdRope = 1 - 0.5 * lower, pose.reachDown = 0.5 * lower;
   if (plaque) pose.armR = [lerp(lerp(0.3, 0.75, smooth(42.6, 43.6, w)), 1.25, toss), lerp(2.2, 0.5, toss), 0.5];
-  if (w >= 49.0) { const warm = smooth(50.4, 52.2, w); pose.armR = [lerp(0.3, 0.75, warm), lerp(0.3, 0.7, warm), lerp(0.3, 1.0, warm)]; pose.armL = [0.1 + 0.2 * warm, 0.3 + 0.5 * warm, 0.3 + 0.7 * warm]; }
+  if (w >= 49.0) { const warm = smooth(50.4, 52.2, w); pose.armR = [lerp(0.3, 1.05, warm), lerp(0.3, 0.25, warm), lerp(0.3, 0.55, warm)]; pose.armL = [0.1 + 0.15 * warm, 0.3 + 0.6 * warm, 0.3 + 0.6 * warm]; }   // one hand out over the coals
   return { pose, plaque };
 }
 
@@ -512,7 +520,7 @@ export function shotsHouseEnding() {
     ...PLAN.shots('act6_plaque', [
       { bars: 2, preset: 'medium', fov: 30, target: [-0.3, 2.1, 0.7], azimDeg: 6, pitchDeg: 17, dist: 15.6, move: { kind: 'push', by: -1.4 }, focus: [-0.2, 2.0, 0.7], ...STAGE_LENS },
       // it slides out of her sleeve
-      { bars: 2, preset: 'medium', fov: 29, target: [-0.4, 1.7, 1.7], azimDeg: -8, pitchDeg: 14, dist: 10.4, move: { kind: 'push', by: -1.6 }, focus: [-0.5, 1.4, 1.9], ...STAGE_LENS },
+      { bars: 2, preset: 'medium', fov: 29, target: [-0.9, 1.7, 1.5], azimDeg: -8, pitchDeg: 14, dist: 10.8, move: { kind: 'push', by: -1.6 }, focus: [-1.0, 1.5, 1.4], ...STAGE_LENS },
       { bars: 2, preset: 'ecu', fov: 25, target: PLAQUE_FLOOR_POS, azimDeg: 2, pitchDeg: 26, dist: 3.4, move: { kind: 'push', by: -0.6 }, focus: PLAQUE_FLOOR_POS, ...MACRO_LENS, depthScale: 0.4, maxBlur: 5.0, focusBand: 0.8 },
       { bars: 3, preset: 'medium', fov: 29, target: [WARM_FB_POS[0] - 0.4, 2.0, WARM_FB_POS[2]], azimDeg: 6, pitchDeg: 12, dist: 11.2, move: { kind: 'push', by: -1.6 }, focus: WARM_FB_POS, ...STAGE_LENS },
       { bars: 2, preset: 'closeup', fov: 27, target: [WARM_FB_POS[0] + 0.35, 2.45, WARM_FB_POS[2]], azimDeg: -6, pitchDeg: 8, dist: 8.6, move: { kind: 'push', by: -0.8 }, focus: [WARM_FB_POS[0] + 0.3, 2.3, WARM_FB_POS[2]], ...CLOSE_LENS },
@@ -530,14 +538,14 @@ export function shotsHouseEnding() {
       { bars: 2, preset: 'closeup', fov: 27, target: [WIPE_NAIL_FOCUS[0] + 0.22, WIPE_NAIL_FOCUS[1], WIPE_NAIL_FOCUS[2]], azimDeg: 0, pitchDeg: 10, dist: 6.1, move: { kind: 'truck', right: -0.65 }, focus: WIPE_NAIL_FOCUS, ...MACRO_LENS },
       // the drawer, the rope, the fire
       { bars: 3, preset: 'closeup', fov: 28, target: [2.7, 2.3, -0.9], azimDeg: -8, pitchDeg: 12, dist: 8.6,
-        move: ({ time: t }) => { const k = smooth(267.2, 269.6, t); return { target: [lerp(2.7, 4.0, k), lerp(2.3, 2.3, k), lerp(-0.9, -0.3, k)], azimDeg: lerp(-8, 6, k), dist: lerp(8.6, 8.2, k) - 1.2 * smooth(262.5, 267, t) * (1 - k) }; },
+        move: ({ time: t }) => { const k = smooth(267.2, 269.6, t); return { target: [lerp(2.7, 3.5, k), lerp(2.3, 2.3, k), lerp(-0.9, -0.3, k)], azimDeg: lerp(-8, 4, k), dist: lerp(8.6, 8.2, k) - 1.2 * smooth(262.5, 267, t) * (1 - k) }; },
         focus: (t) => { const m = motherAct7At(t).pose; return [m.x, 2.5, m.z]; }, ...STAGE_LENS },
       { bars: 3, preset: 'medium', fov: 29, target: [0.9, 1.7, -11.3], azimDeg: 0, pitchDeg: 17, dist: 12.6, move: { kind: 'push', by: -2.6 }, focus: [1.0, 1.2, -11.2], ...STAGE_LENS, focusBand: 0.8 },
       { bars: 3, preset: 'closeup', fov: 27, target: [5.4, 2.5, -11.45], azimDeg: -6, pitchDeg: 9, dist: 8.2, move: { kind: 'push', by: -1.6 }, focus: [5.4, 2.5, -11.4], ...CLOSE_LENS },
       // the rope goes in
-      { bars: 2, preset: 'closeup', fov: 28, target: [4.35, 2.0, -0.2], azimDeg: 10, pitchDeg: 13, dist: 8.2, move: { kind: 'push', by: -0.8 }, focus: [4.6, 1.5, 0.2], ...STAGE_LENS },
+      { bars: 2, preset: 'closeup', fov: 29, target: [3.95, 2.0, -0.2], azimDeg: 6, pitchDeg: 13, dist: 9.2, move: { kind: 'push', by: -0.8 }, focus: [4.2, 1.6, 0.1], ...STAGE_LENS },
       { bars: 2, preset: 'closeup', fov: 27, target: [F[0] + 0.35, 3.15, F[2]], azimDeg: 8, pitchDeg: 7, dist: 5.8, move: { kind: 'push', by: -0.7 }, focus: [F[0], 3.2, F[2] + 0.1], ...CLOSE_LENS },
-      { bars: 2, preset: 'wide', from: { target: [3.9, 2.2, -0.2], azimDeg: 8, pitchDeg: 14, dist: 10.5, fov: 28 }, to: { target: [0.6, 2.4, 0.0], azimDeg: 3, pitchDeg: 28, dist: 23.0, fov: 31 }, focus: [3.6, 2.0, 0.0], ...STAGE_LENS, focusBand: 0.9 },
+      { bars: 2, preset: 'wide', from: { target: [3.7, 2.2, -0.2], azimDeg: 6, pitchDeg: 14, dist: 10.8, fov: 28 }, to: { target: [0.6, 2.4, 0.0], azimDeg: 3, pitchDeg: 28, dist: 23.0, fov: 31 }, focus: [3.0, 2.0, 0.0], ...STAGE_LENS, focusBand: 0.9 },
     ]),
   ];
 }

@@ -918,6 +918,8 @@ export function createYoungMother(H, seedBase = 641) {
     let arms = [lerp(A[0], 1.2, receive), lerp(A[1], 0.6, receive), lerp(A[2], 1.0, receive), lerp(A[3], 0.7, receive)];
     arms = [lerp(arms[0], 1.35, embrace), lerp(arms[1], 1.1, embrace), lerp(arms[2], 1.1, embrace), lerp(arms[3], 1.2, embrace)];
     R.set({ x, y, z, facing, legs, arms, lean: 0.1 + 0.16 * receive + 0.22 * embrace, nod: 0.14 + 0.16 * embrace });
+    // she faces left, so her second arm is the one toward the lens: for the embrace it comes round IN FRONT of the child
+    R.arms[1].up.position.z = -(0.23 + 0.95 * Math.min(1, embrace / 0.12));   // round to the lens side before it reaches him, so it never passes through him
   };
   R.root.userData.dofLabel = '年轻母亲'; R.root.userData.dofRole = 'actor';
   pose({});

@@ -89,6 +89,7 @@ export function buildHouseCourtyard() {
     arcDeg: 196,
     segments: 9,
     height: 27,
+    wings: false,          // the side flats stood in the reed bank and the reeds grew through them
   });
 
   // 2. Richly Furnished Family Home Interior (x: -10.5..1.9, z: -4.4..2.4, deckY = 0.36)
@@ -122,7 +123,7 @@ export function buildHouseCourtyard() {
   }
 
   // the two bushes she is lying behind: the wife pulls them down at T_FOUND
-  const revealBushes = [[4.25, 3.95, 1.25], [6.0, 3.9, 1.12]].map(([x, z, scale]) => {
+  const revealBushes = [[4.25, 4.2, 1.25], [6.0, 4.15, 1.12]].map(([x, z, scale]) => {
     const b = putShrub(x, z, { scale, level: true, yaw: Math.PI });
     b.group.userData.allowOcclusion = true; b.group.userData.dofLabel = '遮住她的灌木'; b.group.userData.dofRole = 'setPiece';
     H.cue(T_FOUND - 0.15, () => H.fold(b, false));
