@@ -144,8 +144,8 @@ const bells = [
   // Old mother's vacant pinwheel chime (78.0s & 143.0s)
   { t: A.act2_courtyard + 38.0, midi: 86, vel: 0.09, pan: 0.1, dur: 2.6 },
   { t: A.act4_split + 28.0, midi: 86, vel: 0.1, pan: 0.25, dur: 2.6 },
-  // Crimson lipstick touches first nail on upright stage (170.4s)
-  { t: A.act5_red_nails + 15.4, midi: 88, vel: 0.1, pan: 0.0, dur: 2.5 },
+  // Crimson lipstick touches the first nail on the upright stage (171.9s)
+  { t: A.act5_red_nails + 16.875, midi: 88, vel: 0.1, pan: 0.0, dur: 2.5 },
   // Wooden plaque drops unobstructed onto floor (201.8s)
   { t: A.act6_plaque + 6.8, midi: 81, vel: 0.16, pan: -0.1, dur: 3.0 },
   { t: A.act6_plaque + 7.1, midi: 74, vel: 0.14, pan: 0.1, dur: 3.0 },

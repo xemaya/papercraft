@@ -262,7 +262,7 @@ for (const h of [100.9, 102.3, 103.7]) {
   clang(h, 0.2 + 0.035 * k);
   chord(h, [24, 25, 36], 0.24 + 0.05 * k, { strum: 0 });
 });
-for (const h of [108.9, 109.5]) boom(h, { f0: 70, f1: 36, dur: 0.7, tau: 0.1, g: 0.5, noise: 0.9 });
+for (const h of [108.7, 109.2]) boom(h, { f0: 70, f1: 36, dur: 0.7, tau: 0.1, g: 0.5, noise: 0.9 });
 // upstairs, a lit window; somebody was watching
 pad(110, [38, 45], 6.2, { g: 0.09, att: 1.2, rel: 1.6 });
 lull(box, 110.6, { bars: [0], oct: 1, beat: 0.55, vel: 0.12 });
@@ -280,7 +280,6 @@ for (let k = 0; k < 16; k++) {
   // the patrol light, as a sound: two soft notes turning
   tone(t, 69, 1.2, 0.02 + 0.012 * lift, { pan: -0.5 }); tone(t + 1.25, 65, 1.2, 0.02 + 0.012 * lift, { pan: 0.5 });
 }
-for (const t of [118.0, 118.38, 118.76, 119.2]) knock(t, { f: 210, g: 0.3, pan: -0.5 });                          // the first gate
 for (let k = 0, t = 125.3; t < 133.0; t += 0.15625, k++) if ((k >> 3) % 2 === 0 && k % 8 !== 7) blip(t, GAME[k % 8], 0.012);
 for (let t = 135.0; t < 154.7; t += BEAT) tick(t, 0.02 + 0.05 * sstep(135, 154, t));                               // the wall clock gets loud
 box(143.6, 81, 0.11); box(144.4, 84, 0.09); box(144.9, 81, 0.1); box(145.8, 77, 0.1);
@@ -304,7 +303,9 @@ lull(box, 183.2, { bars: [0, 1], oct: 1, beat: 0.47, vel: 0.13 });
 for (let t = 183.8; t < 188.3; t += 0.62) hiss(t, 0.16, { lo: 200, hi: 1500, g: 0.08, env: (u) => Math.exp(-u * 4), pan: -0.5 + (t - 183.8) * 0.2, send: 0.5 });
 pad(188.6, [50, 51, 57, 58], 6.4, { g: 0.17, att: 0.4, rel: 0.05, trem: 0.5, cresc: 1.1, bright: 0.7 });
 pad(188.6, [26, 38], 6.4, { g: 0.16, att: 0.4, rel: 0.05, cresc: 0.8 });
-for (const t0 of [189.6, 191.9, 193.7]) for (const d of [0, 0.34, 0.68]) knock(t0 + d, { f: 95, g: 0.62, pan: -0.25 });   // the door
+// nobody knocks: the door stands open, and boots come in along the front of the room
+boom(189.9, { f0: 70, f1: 34, dur: 1.6, g: 0.42 });
+for (let t = 189.9; t < 192.7; t += 0.42) hiss(t, 0.16, { lo: 200, hi: 1500, g: 0.13, env: (u) => Math.exp(-u * 4), pan: -0.7 + (t - 189.9) * 0.2, send: 0.5 });
 
 // =====================================================================================================================
 // ACT 6 · 195 - 245 s · the plaque
@@ -352,7 +353,7 @@ P(237.5, 43, 0.26); chord(237.5, [55, 58, 62], 0.17); P(238.75, 70, 0.17);
 P(240.0, 33, 0.26); chord(240.0, [52, 55, 61, 64], 0.17); P(240.0, 69, 0.2); P(241.25, 64, 0.15);
 pad(240, [45, 52, 55, 61], 2.6, { g: 0.1, att: 0.4, rel: 0.5 });
 P(242.5, 26, 0.26); P(242.5, 38, 0.28); chord(242.52, [50, 57, 62, 65], 0.2, { strum: 0.04 }); P(242.5, 62, 0.18);
-boom(243.62, { f0: 110, f1: 48, dur: 1.2, tau: 0.12, g: 0.55, noise: 0.9 }); tock(243.62, 0.25, -0.5, 300);        // the door
+// (the door is left standing open behind them: no slam)
 
 // =====================================================================================================================
 // ACT 7 · 245 - 300 s · her
@@ -375,7 +376,6 @@ lull(P, 257.5, { bars: [0, 1], oct: -2, vel: 0.24 });
 pad(257.3, [26, 38], 5.4, { g: 0.1, att: 0.6, rel: 0.8 });
 lull(P, 262.5, { bars: [2, 3], oct: -2, vel: 0.22 });
 pad(262.4, [34, 46, 53], 3.9, { g: 0.1, att: 0.5, rel: 0.8 });
-hiss(264.3, 0.55, { lo: 250, hi: 1800, g: 0.12, env: (u) => Math.sin(Math.PI * u) }); tock(264.88, 0.16, 0.35, 320);    // the drawer
 pad(266.1, [31, 43, 55, 58], 4.0, { g: 0.11, att: 0.5, rel: 0.25 });
 P(267.5, 58, 0.2); P(268.125, 57, 0.17); P(268.75, 55, 0.18);                                                       // "every time, he looked away"
 // that afternoon, bleached
@@ -391,10 +391,9 @@ lull(box, 277.6, { bars: [0, 1], oct: 1, beat: 0.6, vel: 0.14, twist: 1 });
 pad(277.5, [37, 53, 57, 60], 4.9, { g: 0.1, att: 0.5, rel: 0.7, bright: 0.45 });
 pad(282.2, [38, 45, 53, 57], 3.0, { g: 0.11, att: 0.6, rel: 0.5 });
 P(282.4, 26, 0.26); P(283.65, 65, 0.14); P(284.3, 62, 0.14);
-// the rope goes in; so does his one true thing
+// by the fire, his plaque in her hand
 P(285.0, 34, 0.26); chord(285.0, [46, 53, 58, 62], 0.14, { strum: 0.05 });
 lull(P, 285.0, { bars: [2], vel: 0.19 });
-flare(286.2, 0.3);
 P(287.5, 33, 0.26); chord(287.5, [45, 52, 55, 61], 0.14, { strum: 0.05 });
 P(287.5, 69, 0.2); P(288.75, 62, 0.19);
 pad(285, [34, 46, 53], 2.7, { g: 0.09, att: 0.5, rel: 0.6 }); pad(287.5, [33, 45, 52, 55], 2.9, { g: 0.09, att: 0.5, rel: 0.9 });

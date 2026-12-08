@@ -303,12 +303,13 @@ export function createMan(H, seedBase = 101) {
   R.arms[0].hand.add(spade);
   R.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
 
+  const grabV = new H.THREE.Vector3();
   /**
-   * pose({ x, y, z, yaw, facing, walk, hunch, kneel, kneel2, squat, reach, armN: [shoulder, elbow], armF, nod,
+   * pose({ x, y, z, yaw, facing, walk, hunch, kneel, kneel2, squat, reach, armN: [shoulder, elbow], armF, nod, grabAt: [x, y] + grab: 0..1,
    *        carry (the mat over the shoulder), briefcase, lipstick, spade: angle of the spade to the forearm | null })
    */
   const pose = ({ x = 0, y = 0, z = 0, yaw = 0, facing = 1, walk = 0, phase = null, hunch = 0.2, kneel = 0, kneel2 = 0, squat = 0, reach = 0,
-    armN = null, armF = null, nod = 0, carry = false, showBriefcase = false, holdLipstick = false, spade: sp0 = null, lean = null, tremble = 0, legs: legs0 = null, lift = 0, spadeGrip = 0.3, t = 0 } = {}) => {
+    armN = null, armF = null, nod = 0, carry = false, showBriefcase = false, holdLipstick = false, spade: sp0 = null, lean = null, tremble = 0, legs: legs0 = null, lift = 0, spadeGrip = 0.3, grabAt = null, grab = 0, t = 0 } = {}) => {
     const g0 = gait({ x, walk, phase, kneel, kneel2, squat, stride: 1.5 }), legs = legs0 || g0.L, A = g0.A;
     let arms = A;
     if (reach > 0) { arms = [...A]; arms[0] = lerp(A[0], 1.25, reach); arms[1] = lerp(A[1], 0.5, reach); }
@@ -316,7 +317,17 @@ export function createMan(H, seedBase = 101) {
     if (showBriefcase) { arms = [...arms]; arms[2] = 0.04 + 0.1 * walk * Math.sin((x / 1.5) * Math.PI); arms[3] = 0.06; }
     arms = arm2(arms, armN, armF);
     const tr = tremble ? Math.sin(t * 31) * 0.012 * tremble : 0;
-    R.set({ x, y, z, yaw, facing, legs, arms, lean: (lean ?? hunch * 0.75 + (carry ? 0.22 : 0) + 0.2 * kneel + 0.25 * kneel2) + tr, nod: nod + hunch * 0.35, lift });
+    const leanV = (lean ?? hunch * 0.75 + (carry ? 0.22 : 0) + 0.2 * kneel + 0.25 * kneel2) + tr;
+    R.set({ x, y, z, yaw, facing, legs, arms, lean: leanV, nod: nod + hunch * 0.35, lift });
+    if (grabAt && grab > 0) {
+      // the near hand closed on a point in the world (somebody's wrist): shoulder and elbow worked out from where it is
+      R.root.updateMatrixWorld(true);
+      const sh = R.arms[0].up.getWorldPosition(grabV), La = D.upper, Lf = D.fore;
+      const dx = facing * (grabAt[0] - sh.x), dy = grabAt[1] - sh.y, L = Math.min(La + Lf - 0.02, Math.max(0.25, Math.hypot(dx, dy)));
+      const ac = (v) => Math.acos(Math.max(-1, Math.min(1, v)));
+      const a0 = Math.atan2(dx, -dy) - ac((La * La + L * L - Lf * Lf) / (2 * La * L)), a1 = Math.PI - ac((La * La + Lf * Lf - L * L) / (2 * La * Lf));
+      R.arms[0].up.rotation.z = lerp(arms[0], a0, grab) + leanV; R.arms[0].fo.rotation.z = lerp(arms[1], a1, grab);
+    }
     bundle.visible = !!carry; briefcase.visible = !!showBriefcase; lipstick.visible = !!holdLipstick;
     spade.visible = sp0 !== null; if (sp0 !== null) { spade.rotation.z = sp0; spade.children[0].position.y = -0.75 - spadeGrip; }
   };
@@ -334,10 +345,6 @@ export function createWife(H, seedBase = 201) {
   const art = {
     ...L,
     boxes: { ...L.boxes, torso: { w: 1.5, h: 2.2, pivot: [0, 0.48] }, head: headBox, skirt: { w: 1.5, h: 1.5, pivot: [0, 1.3] } },
-    fore(g, ink, far) {  // a pointing hand: the forefinger out
-      L.fore(g, ink, far);
-      g.fillStyle = ink(far ? dark(skin, 0.1) : skin); fillU(g, cap(0.02, -D.fore - 0.08, 0.05, -D.fore - 0.27, 0.035, 0.028));
-    },
     torso(g, ink) {
       g.fillStyle = ink(dress);
       fillU(g, sp([[-0.3, -0.1, 1], [0.3, -0.1, 1], [0.3, 0.3], [0.34, 0.78], [0.26, 1.08], [0.12, 1.3], [-0.12, 1.36], [-0.33, 1.2], [-0.36, 0.7], [-0.28, 0.3]]));
@@ -627,13 +634,19 @@ export function createOldMother(H, seedBase = 401) {
   const card = (pts, o) => makeCard(pts, { paper: H.paper, thickness: 0.07, edgeWidth: 0.05, pxPerUnit: 120, back: 'mirror', ...o });
   const traced = (fn, w, h, name) => P2.fromDrawing(fn, { w, h, res: 110, name });
 
-  // the padded trousers and cloth shoes under the jacket
-  const lower = card(traced((g) => fillU(g, sp([[-0.58, 1.5, 1], [0.58, 1.5, 1], [0.62, 0.7], [0.56, 0.16], [0.6, 0.0, 1], [0.08, 0.0, 1], [0.06, 0.2], [-0.06, 0.2], [-0.08, 0.0, 1], [-0.62, 0.0, 1], [-0.56, 0.16], [-0.62, 0.7]])), 1.5, 1.6, 'mother-lower'), {
+  // the padded trousers under the jacket: two legs with the light between them, bound at the ankle; white socks, black cloth shoes
+  const legL = [[-0.6, 1.5, 1], [-0.02, 1.5, 1], [-0.05, 1.02], [-0.1, 0.6], [-0.15, 0.3, 1], [-0.47, 0.3, 1], [-0.6, 0.72], [-0.63, 1.1]];
+  const mir = (pts) => pts.map(([x, y, c]) => [-x, y, c]).reverse();
+  const sockL = [[-0.42, 0.33, 1], [-0.19, 0.33, 1], [-0.2, 0.13, 1], [-0.43, 0.13, 1]];
+  const shoeL = [[-0.17, 0.17, 1], [-0.17, 0.05], [-0.22, 0.0, 1], [-0.62, 0.0, 1], [-0.68, 0.06], [-0.6, 0.15], [-0.46, 0.2]];
+  const lower = card(traced((g) => fillU(g, sp(legL), sp(mir(legL)), box(-0.6, 1.2, 1.2, 0.3), sp(sockL), sp(mir(sockL)), sp(shoeL), sp(mir(shoeL))), 1.6, 1.6, 'mother-lower'), {
     seed: seedBase + 2,
     paint: (P) => {
-      P.gradient('#5f5046', '#463a33');
-      P.layer((g) => fillU(g, sp([[0.1, 0.0, 1], [0.6, 0.0, 1], [0.58, 0.12], [0.3, 0.17], [0.1, 0.1]]), sp([[-0.1, 0.0, 1], [-0.6, 0.0, 1], [-0.58, 0.12], [-0.3, 0.17], [-0.1, 0.1]])), '#221c1a', { depth: 0.5 });
-      P.deboss((rg) => { rg.lineWidth = 0.035; for (const x of [-0.34, 0.33]) { rg.beginPath(); rg.moveTo(x, 0.24); rg.lineTo(x * 0.9, 1.4); rg.stroke(); } }, { depth: 0.7, groove: 0.26 });
+      P.gradient('#6d5c50', '#54463d');
+      P.layer((g) => fillU(g, sp(sockL), sp(mir(sockL))), '#d9d0bb', { depth: 0.45 });
+      P.layer((g) => fillU(g, sp(shoeL), sp(mir(shoeL))), '#1d1817', { depth: 0.55 });
+      P.draw((g) => { g.fillStyle = '#cfc6b4'; fillU(g, box(-0.66, 0.0, 0.46, 0.035), box(0.2, 0.0, 0.46, 0.035)); g.fillStyle = '#3a302a'; fillU(g, box(-0.48, 0.3, 0.34, 0.05), box(0.14, 0.3, 0.34, 0.05)); });
+      P.deboss((rg) => { rg.lineWidth = 0.035; for (const x of [-0.34, 0.33]) { rg.beginPath(); rg.moveTo(x, 0.5); rg.lineTo(x * 0.95, 1.4); rg.stroke(); } }, { depth: 0.7, groove: 0.26 });
       P.felt(0.55);
     },
   });
@@ -719,7 +732,7 @@ export function createOldMother(H, seedBase = 401) {
     const hand = card(handPts, { seed: seed + 2, pxPerUnit: 260, thickness: 0.05, edgeWidth: 0.03, paint: handPaint(false) });
     const nails = card(handPts, { seed: seed + 2, pxPerUnit: 260, thickness: 0.05, edgeWidth: 0.03, paint: handPaint(true) });
     nails.visible = false;
-    const wrist = new T.Group(); wrist.position.set(0, -FO, 0.02); wrist.add(hand, nails);
+    const wrist = new T.Group(); wrist.position.set(0, -FO, 0.075); wrist.add(hand, nails);
     fo.position.z = 0.01; elbow.position.set(0, -UP, 0.02); elbow.add(fo, wrist);
     shoulder.add(up, elbow);
     return { shoulder, elbow, wrist, nails, hand };
@@ -761,12 +774,14 @@ export function createOldMother(H, seedBase = 401) {
   const pose = ({ x = 0, y = 0, z = 0, yaw = 0, crouch = 0, hunch = 0.9, revealTruth = 0, redNails = false, showPinwheel = false, senileTime = 0, spin = null,
     shuffle = 0, raiseHands = 0, reachDown = 0, holdRope = 0, armL: aL = null, armR: aR = null, headTurn = 0, headTilt = 0, wiggle = 0 } = {}) => {
     const dem = senileTime > 0 && revealTruth < 0.25;
-    const rock = dem ? 0.085 * Math.sin(senileTime * 2.3) : 0, loll = dem ? 0.16 * Math.sin(senileTime * 1.65 + 0.7) : 0, nodX = dem ? 0.07 * Math.sin(senileTime * 3.1) : 0;
+    const rock = dem ? 0.012 * Math.sin(senileTime * 2.3) : 0, loll = dem ? 0.16 * Math.sin(senileTime * 1.65 + 0.7) : 0, nodX = dem ? 0.012 * Math.sin(senileTime * 3.1) : 0;
+    const sway = dem ? 0.075 * Math.sin(senileTime * 2.3) + 0.03 * Math.sin(senileTime * 1.1) : 0;
     root.position.set(x, y, z); root.rotation.y = yaw;
-    rig.position.y = -0.5 * crouch + 0.03 * shuffle * Math.abs(Math.sin(x * 3.2));
-    lower.rotation.x = -0.4 * crouch;
+    rig.position.y = 0.03 * shuffle * Math.abs(Math.sin(x * 3.2));
+    lower.scale.y = 1 - crouch / 3; lower.rotation.x = -0.4 * crouch;
+    spine.position.y = 1.36 - 0.5 * crouch;
     spine.rotation.x = 0.46 * hunch + 0.16 * crouch + rock + 0.25 * reachDown;
-    spine.rotation.z = dem ? 0.03 * Math.sin(senileTime * 1.1) : 0;
+    spine.rotation.z = sway;
     bib.visible = revealTruth < 0.5;
     headPivot.rotation.x = -0.24 * hunch + nodX - 0.15 * reachDown;
     headPivot.rotation.y = revealTruth * Math.PI + headTurn;

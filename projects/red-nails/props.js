@@ -207,7 +207,7 @@ export function createGamingTVRig(H, { x = -6.2, y = 0.36, z = -1.6, yaw = 0.52,
 }
 
 /** 2c. Rebuilt Upright 3D Sculpted Hand & Crimson Lipstick Diorama Stage (`createUprightNailStage`) */
-export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0, seed = 801 } = {}) {
+export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0, seed = 801, backdropSize = [4.8, 3.2] } = {}) {
   const root = new H.THREE.Group();
   root.position.set(x, y, z);
   root.rotation.y = yaw;
@@ -217,7 +217,7 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
   easel.rotation.x = -0.16;
   root.add(easel);
 
-  const backdrop = makeCard(P2.deckleOutline(P2.shape.roundedRect(4.8, 3.2, 0.18), P2.rng(seed), { amp: 0.02 }), {
+  const backdrop = makeCard(P2.deckleOutline(P2.shape.roundedRect(backdropSize[0], backdropSize[1], 0.18), P2.rng(seed), { amp: 0.02 }), {
     paper: H.paper, thickness: 0.06, edgeWidth: 0.05, pxPerUnit: 56, seed: seed + 1,
     paint: (P) => {
       P.gradient('#2c2422', '#1c1716');
@@ -266,6 +266,7 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
 
   const nailAnchorsLocal = [];
   const redCoats = [];
+  const fingerGroups = [];
 
   fingerSpecs.forEach((f, idx) => {
     const fg = new H.THREE.Group();
@@ -313,16 +314,17 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
       0.28,
     ]);
     redCoats.push(redCard);
+    fingerGroups.push(fg);
   });
 
   const painterRig = new H.THREE.Group();
-  const lipPts = [[-0.18, 0], [0.18, 0], [0.16, 0.46], [-0.16, 0.56]];
+  const lipPts = [[-0.16, -0.05], [0.16, 0.07], [0.16, 0.56], [-0.16, 0.56]];
   const bulletCard = makeCard(lipPts, {
     paper: H.paper, thickness: 0.09, edgeWidth: 0.03, pxPerUnit: 96, seed: seed + 61,
     glowColor: C.crimson, glow: 0.35,
     paint: (P) => {
       P.fill(C.crimson);
-      P.emboss((rg) => { D.poly(rg, [[-0.12, 0.04], [0.12, 0.04], [0.11, 0.42], [-0.11, 0.5]]); }, { color: '#e8272e', depth: 0.95, bevelPx: 3.2 });
+      P.emboss((rg) => { D.poly(rg, [[-0.11, 0.03], [0.11, 0.11], [0.11, 0.5], [-0.11, 0.5]]); }, { color: '#e8272e', depth: 0.95, bevelPx: 3.2 });
     },
   });
   const tubeCard = makeCard(P2.shape.roundedRect(0.44, 1.35, 0.05), {
@@ -337,7 +339,7 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
   const gripFingers = makeCard(P2.deckleOutline(P2.shape.roundedRect(0.82, 0.95, 0.22), P2.rng(seed + 65), { amp: 0.012 }), {
     paper: H.paper, thickness: 0.08, edgeWidth: 0.04, pxPerUnit: 84, seed: seed + 66,
     paint: (P) => {
-      P.gradient(C.skinPale, '#cfb599');
+      P.gradient('#f3d2c4', '#dcae9d');
       P.layer((g) => { g.fillStyle = C.manSuit; g.fillRect(-0.4, 0.58, 0.8, 0.38); }, C.manSuit, { depth: 0.65 });
       P.deboss((rg) => { rg.lineWidth = 0.03; rg.strokeRect(-0.32, 0.12, 0.64, 0.38); }, { depth: 0.8 });
       P.felt(0.45);
@@ -351,6 +353,39 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
   painterRig.add(lipAssembly);
   painterRig.visible = false;
   easel.add(painterRig);
+
+  // the other hand of whoever is painting: it has her by the heel of the palm, its thumb laid across, a dark sleeve behind it
+  const clamp = new H.THREE.Group();
+  {
+    const sd = seed + 81, manSkin = '#f3d2c4', manSkinDeep = '#dcae9d';
+    const cuff = makeCard(P2.shape.roundedRect(1.3, 1.5, 0.06), {
+      paper: H.paper, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 80, seed: sd,
+      paint: (P) => { P.fill(C.manSuit); P.layer((gg) => { gg.fillStyle = '#d9d4c8'; gg.fillRect(-0.65, 1.3, 1.3, 0.2); }, '#d9d4c8', { depth: 0.6 }); P.felt(0.5); },
+    });
+    cuff.rotation.z = -Math.PI / 2; cuff.position.set(-3.3, -0.15, -0.012);
+    const fist = makeCard(P2.deckleOutline(P2.shape.roundedRect(1.05, 1.25, 0.32), P2.rng(sd + 1), { amp: 0.012 }), {
+      paper: H.paper, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 88, seed: sd + 2,
+      paint: (P) => {
+        P.gradient(manSkin, manSkinDeep);
+        P.deboss((rg) => { rg.lineWidth = 0.03; for (const xx of [-0.26, 0.0, 0.26]) { rg.beginPath(); rg.moveTo(xx, 0.5); rg.lineTo(xx, 1.14); rg.stroke(); } }, { depth: 0.85, groove: 0.3 });
+        P.felt(0.45);
+      },
+    });
+    fist.rotation.z = -Math.PI / 2; fist.position.set(-2.0, -0.15, 0);
+    const thumb = makeCard(P2.deckleOutline(P2.shape.roundedRect(0.42, 1.3, 0.2), P2.rng(sd + 3), { amp: 0.008 }), {
+      paper: H.paper, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 96, seed: sd + 4,
+      paint: (P) => {
+        P.gradient(manSkinDeep, manSkin);
+        P.layer((gg) => { gg.fillStyle = '#f6e6dc'; D.rect(gg, -0.13, 0.92, 0.26, 0.3, 0.1); }, '#f6e6dc', { depth: 0.45 });
+        P.deboss((rg) => { rg.lineWidth = 0.026; rg.beginPath(); rg.moveTo(-0.15, 0.62); rg.lineTo(0.15, 0.62); rg.moveTo(-0.14, 0.72); rg.lineTo(0.14, 0.72); rg.stroke(); }, { depth: 0.85, groove: 0.3 });
+        P.felt(0.45);
+      },
+    });
+    thumb.rotation.z = -Math.PI / 2; thumb.position.set(-1.05, 0.02, 0.055);
+    clamp.add(cuff, fist, thumb);
+    clamp.visible = false;
+    easel.add(clamp);
+  }
 
   const wipeCloth = makeCard(P2.deckleOutline(P2.shape.roundedRect(0.95, 0.74, 0.18), P2.rng(seed + 71), { amp: 0.02 }), {
     paper: H.paper, thickness: 0.06, edgeWidth: 0.04, pxPerUnit: 88, seed: seed + 73,
@@ -375,14 +410,50 @@ export function createUprightNailStage(H, { x = 6.5, y = 0.36, z = 2.2, yaw = 0,
   root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   H.scene.add(root);
 
-  const setState = ({ visible = false, paintedCount = 0, mode = 'idle', trembleTime = 0 } = {}) => {
+  /**
+   * setState({ visible, mode: 'idle' | 'paint' | 'wipe' | 'slow', paintedCount, trembleTime })
+   * 'slow' paints one nail at a time and is driven directly:
+   *   coats: how much of each nail is red (0..1, from the cuticle up), coatWide: 0..1 the paint pushed out past the nail's edges,
+   *   target: which finger, stroke: 0 cuticle .. 1 tip (where the lipstick touches), lift: how far it is off the nail,
+   *   grip: 0 (the other hand away) .. 1 (it has her by the palm), press: a little more of that, flinch: the finger's jerk
+   */
+  const setState = ({ visible = false, paintedCount = 0, mode = 'idle', trembleTime = 0, coats = null, coatWide = null, target = 0, stroke = 0, lift = 0, grip = 0, press = 0, flinch = 0 } = {}) => {
     root.visible = visible;
     keyLight.intensity = visible ? 3.8 : 0;
     if (!visible) {
       painterRig.visible = false;
       wipeCloth.visible = false;
+      clamp.visible = false;
       return;
     }
+    if (mode === 'slow') {
+      wipeCloth.visible = false;
+      fingerGroups.forEach((fg, i) => {
+        const shake = Math.sin(trembleTime * 23 + i * 1.9) * 0.008 + Math.sin(trembleTime * 7.3 + i) * 0.009;
+        fg.rotation.z = fingerSpecs[i].ang + shake + flinch * (i === target ? 1 : 0.25 * Math.cos(i * 2.1));
+        const k = Math.max(0, Math.min(1, coats ? coats[i] : 0)), wide = coatWide ? coatWide[i] : 1;
+        redCoats[i].visible = k > 0.02;
+        redCoats[i].rotation.x = 0;
+        redCoats[i].scale.set(lerp(0.8, 1, wide), Math.max(0.03, k), 1);
+      });
+      const f = fingerSpecs[target], fg = fingerGroups[target], ang = fg.rotation.z, ax = -Math.sin(ang), ay = Math.cos(ang);
+      // the lipstick comes down the line of the finger from beyond its tip, leaning outward, so it never lies across the next finger
+      const out = f.x < 0 ? 1 : -1, tubeAng = ang + out * 0.3, tx = -Math.sin(tubeAng), ty = Math.cos(tubeAng);
+      const along = lerp(f.len - 0.44, f.len - 0.04, stroke), sh = Math.sin(trembleTime * 29) * 0.006;
+      painterRig.visible = true;
+      painterRig.position.set(f.x + ax * along + tx * lift * 0.9 + sh, f.y + ay * along + ty * lift * 0.9, 0.46 + 0.12 * Math.min(1, lift));
+      lipAssembly.rotation.z = tubeAng + 0.05 * Math.min(1, lift);
+      clamp.visible = grip > 0.01;
+      if (clamp.visible) {
+        clamp.rotation.z = 0.1 + 0.25 * (1 - grip) - 0.02 * press;
+        clamp.position.set(0.05 - 1.3 * (1 - grip) + 0.035 * press, 1.05 - 0.3 * (1 - grip), 0.3);
+      }
+      return;
+    }
+    clamp.visible = false;
+    fingerGroups.forEach((fg, i) => { fg.rotation.z = fingerSpecs[i].ang; });
+    redCoats.forEach((rc) => rc.scale.set(1, 1, 1));
+    lipAssembly.rotation.z = -0.58;
 
     redCoats.forEach((rc, i) => {
       const k = Math.max(0, Math.min(1, paintedCount - i));

@@ -83,9 +83,9 @@ export function shotsStreetNight() {
       target: manFocus(1.4, 2.25), azimDeg: -12, pitchDeg: 12, dist: 14.5,
       focus: manFocus(0.3, 2.35), ...CLOSE_LENS,
     },
-    {   // sets 1 and 2 click on behind him: the lens stays with the sets, he walks out of it
+    {   // sets 1 and 2 click on behind him: he stays in the right of the frame, the set he has just passed in the left
       bars: 3, preset: 'medium', fov: 29,
-      target: (t) => [lerp(TV[0][0] + 1.6, TV[1][0] + 1.5, smooth(16.2, 18.2, t)), 2.1, -0.9],
+      target: (t) => [manStreetAt(t).x - 2.2, 2.1, -0.6],
       azimDeg: 8, pitchDeg: 10, dist: 12.5,
       ...STAGE_LENS,
       focus: [
@@ -95,9 +95,9 @@ export function shotsStreetNight() {
     },
     {   // set 3, and then all three lit down the street behind him
       bars: 3, preset: 'medium', fov: 29,
-      target: (t) => [lerp(TV[2][0] + 1.5, TV[2][0] - 1.2, smooth(24.6, 27.4, t)), 2.1, -0.9],
-      azimDeg: 6, pitchDeg: 10, dist: 12,
-      move: ({ time: t }) => { const k = smooth(24.4, 27.4, t); return { azimDeg: lerp(6, 36, k), dist: lerp(12, 18, k) }; },
+      target: (t) => [manStreetAt(t).x - lerp(1.3, 5.2, smooth(24.4, 27.4, t)), 2.1, -0.6],
+      azimDeg: 18, pitchDeg: 10, dist: 9.6,
+      move: ({ time: t }) => { const k = smooth(24.4, 27.4, t); return { azimDeg: lerp(18, 36, k), dist: lerp(9.6, 19, k) }; },
       focus: [TV[2][0], 2.0, -2.2], ...STAGE_LENS, focusBand: 0.8, maxBlur: 4.8, depthScale: 0.42,
     },
     {
@@ -132,7 +132,8 @@ const joltOf = (t, times) => times.reduce((j, h) => Math.max(j, t >= h ? Math.ex
 // the burial (seconds into act 3): three shovels of earth, four blows of the flat of the spade, two stamps
 export const SCOOPS = [15.9, 17.3, 18.7].map((x) => A.act3_disposal + x);
 export const BLOWS = [20.7, 21.6, 22.4, 23.1].map((x) => A.act3_disposal + x);
-export const STAMPS = [23.9, 24.5].map((x) => A.act3_disposal + x);
+export const STAMPS = [23.7, 24.2].map((x) => A.act3_disposal + x);
+export const LOOK_BACK = 24.3;                    // seconds into act 3: the moment he turns his head toward the house
 export const T_DROP = A.act3_disposal + 14.3;
 
 export function burialAt(t) {
@@ -188,15 +189,16 @@ export function manAct23At(t) {
     const k = SCOOPS.reduce((a, h) => Math.max(a, pulse(h - 0.75, h + 0.3, t, 0.3)), 0), thr = SCOOPS.reduce((a, h) => Math.max(a, pulse(h - 0.1, h + 0.45, t, 0.2)), 0);
     return { ...base, lean: 0.5 * k - 0.1 * thr + 0.2, armN: [0.5 + 0.8 * thr, 0.35], armF: [0.75 + 0.7 * thr, 0.5], spade: Math.PI, spadeGrip: 0.35, nod: 0.25, legs: [0.3, -0.25, -0.3, -0.2] };
   }
-  if (v < 23.5) {   // the flat of the spade, four times
+  if (v < 23.3) {   // the flat of the spade, four times
     const k = BLOWS.reduce((a, h) => Math.max(a, hitK(t - h)), 0);
     return { ...base, lean: lerp(0.62, -0.14, k), armN: [lerp(0.55, 2.75, k), 0.3], armF: [lerp(0.7, 2.6, k), 0.45], spade: Math.PI, spadeGrip: 0.35, nod: lerp(0.35, -0.1, k), legs: [0.34, -0.3, -0.32, -0.22] };
   }
-  if (v < 25.0) {   // and his heel
+  if (v < LOOK_BACK) {   // and his heel
     const k = STAMPS.reduce((a, h) => Math.max(a, hitK(t - h, 0.36, 0.07)), 0);
     return { ...base, x: x + 0.75, lean: 0.25 - 0.1 * k, legs: [lerp(0.25, 1.15, k), lerp(-0.1, -1.35, k), -0.1, -0.12], armN: [0.3, 0.4], armF: [-0.3, 0.5], spade: -2.6, spadeGrip: 0.9, nod: 0.45 };
   }
-  return { ...base, x: x + 0.75, hunch: 0.3, spade: -2.6, spadeGrip: 0.9, nod: 0.2 - 0.5 * smooth(26, 27.5, v), facing: v > 26 ? -1 : 1 };
+  // the last stamp is down. He turns and looks back at the house, and the picture goes there after him
+  return { ...base, x: x + 0.75, hunch: 0.3, spade: -2.6, spadeGrip: 0.9, nod: -0.3 * smooth(LOOK_BACK, LOOK_BACK + 0.25, v), facing: -1 };
 }
 
 export function shotsHouseCourtyard() {
@@ -280,8 +282,8 @@ export function shotsHouseCourtyard() {
       },
       {   // he looks back at the house. Someone is at the upstairs window.
         bars: 2, preset: 'wide', fov: 29,
-        target: [-1.2, 5.6, -4.3], azimDeg: 20, pitchDeg: 5, dist: 20,
-        move: { kind: 'push', by: -7.5 },
+        target: [-1.2, 5.6, -4.3], azimDeg: 20, pitchDeg: 5, dist: 23,
+        move: { kind: 'push', by: -10.5 },
         focus: [-2.2, 6.0, -4.3], ...STAGE_LENS, focusBand: 0.8,
       },
     ]),
@@ -297,11 +299,11 @@ export const MOTHER_ACT5_POS = [7.7, 1.9, 0.1];
 export const UPRIGHT_NAIL_POS = [4.5, 0.36, 2.5];
 export const UPRIGHT_NAIL_FOCUS = [4.5, 2.48, 2.42];
 
-/** the two officers through act 4: neighbour 1, neighbour 2, then this house's gate, and round to the back yard */
+/** the two officers through act 4: neighbour 1, neighbour 2, then this house's gate, and round to the back yard. Nobody knocks: people are at their gates already. */
 export function policeAt(t) {
   const u = t - A.act4_split, lead = 1.75;
-  let x, walk = 0, knock = 0, aim = 0.62 + 0.12 * Math.sin(t * 2.3);
-  if (u < 17.5) { x = lerp(-17.2, -14.3, smooth(0.2, 2.6, u)); walk = pulse(0.2, 2.6, u, 0.4) * 0.75; knock = u > 2.9 && u < 4.3 ? (u - 2.9) / 1.4 : 0; }
+  let x, walk = 0, aim = 0.62 + 0.12 * Math.sin(t * 2.3);
+  if (u < 17.5) { x = lerp(-17.2, -14.3, smooth(0.2, 2.6, u)); walk = pulse(0.2, 2.6, u, 0.4) * 0.75; }
   else if (u < 32.5) { x = lerp(-10.9, -8.6, smooth(17.5, 19.0, u)); walk = pulse(17.5, 19.0, u, 0.3) * 0.7; aim = 0.5; }
   else {
     x = lerp(-7.2, -4.7, smooth(32.5, 35.2, u)); walk = Math.max(pulse(32.5, 35.2, u, 0.4), pulse(36.2, 40, u, 0.3)) * 0.8;
@@ -316,7 +318,7 @@ export function policeAt(t) {
   const c1 = { x: x - lead + 2.45 * in1, z: 1.4 - 0.6 * tuck - 5.8 * back1, path: x + 2.45 * in1 + 0.6 * tuck + 5.8 * back1 };
   return {
     cop1: { x: c1.x, z: c1.z, facing: 1, walk, phase: c1.path * 2.05, aim, flashlight: true },
-    cop2: { x: c2.x, z: c2.z, facing: 1, walk, phase: c2.path * 2.05 + 1.7, knock, note: true, flashlight: false },
+    cop2: { x: c2.x, z: c2.z, facing: 1, walk, phase: c2.path * 2.05 + 1.7, note: true, flashlight: false },
   };
 }
 
@@ -433,24 +435,26 @@ export function shotsSplitPanic() {
         bars: 3,
         preset: 'closeup',
         fov: 27,
-        target: [UPRIGHT_NAIL_FOCUS[0] - 0.32, UPRIGHT_NAIL_FOCUS[1], UPRIGHT_NAIL_FOCUS[2]],
-        azimDeg: -6,
-        pitchDeg: 10,
+        // the whole old hand, his hand clamped on its palm from the left; the lipstick comes down on the forefinger
+        target: [UPRIGHT_NAIL_FOCUS[0] - 0.65, UPRIGHT_NAIL_FOCUS[1] - 0.14, UPRIGHT_NAIL_FOCUS[2]],
+        azimDeg: -5,
+        pitchDeg: 9,
         dist: 6.3,
-        move: { kind: 'truck', right: 0.68, up: 0.05 },
-        focus: UPRIGHT_NAIL_FOCUS,
+        move: { kind: 'push', by: -0.4 },
+        focus: [UPRIGHT_NAIL_FOCUS[0] - 0.6, UPRIGHT_NAIL_FOCUS[1] + 0.3, UPRIGHT_NAIL_FOCUS[2]],
         ...MACRO_LENS,
       },
       {
         bars: 2,
         preset: 'ecu',
         fov: 26,
-        target: [UPRIGHT_NAIL_FOCUS[0] + 0.28, UPRIGHT_NAIL_FOCUS[1] - 0.02, UPRIGHT_NAIL_FOCUS[2]],
-        azimDeg: 6,
+        // later: the little finger, the last one; the rest of the hand already red beside it
+        target: [UPRIGHT_NAIL_FOCUS[0] + 0.95, UPRIGHT_NAIL_FOCUS[1] + 0.3, UPRIGHT_NAIL_FOCUS[2]],
+        azimDeg: 5,
         pitchDeg: 9,
-        dist: 5.7,
-        move: { kind: 'push', by: -0.55 },
-        focus: UPRIGHT_NAIL_FOCUS,
+        dist: 5.0,
+        move: { kind: 'push', by: -0.5 },
+        focus: [UPRIGHT_NAIL_FOCUS[0] + 1.25, UPRIGHT_NAIL_FOCUS[1] + 0.25, UPRIGHT_NAIL_FOCUS[2]],
         ...MACRO_LENS,
       },
       {
@@ -496,20 +500,19 @@ export const WIPE_NAIL_FOCUS = [0.2, 2.48, 2.32];
 export const FB_MURDER_POS = [0.8, 1.65, -11.45];
 export const FB_PLAQUE_TRAP_POS = [5.4, 1.95, -11.45];
 
-/** the old mother alone (w = seconds into act 7): still; her back; her face; the drawer; the fire */
+/** the old mother alone (w = seconds into act 7): still; her back; her face; the plaque in her hand, to the fire; into it */
 export function motherAct7At(t) {
   const w = t - A.act7_truth, C0 = MOTHER_CENTER_POS, F = MOTHER_FIRE_POS;
-  const toDrawer = smooth(17.7, 19.2, w), toFire = smooth(22.6, 24.4, w);
-  const x = lerp(lerp(C0[0], 2.55, toDrawer), F[0], toFire), z = lerp(lerp(C0[2], -0.85, toDrawer), F[2], toFire);
-  const rope = w >= 20.2 && w < 41.2, lower = smooth(40.4, 41.2, w), plaque = w >= 42.6 && w < 49.0, toss = smooth(48.5, 49.0, w), sit = smooth(50.2, 52, w);
+  const toFire = smooth(19.0, 22.4, w);
+  const x = lerp(C0[0], F[0], toFire), z = lerp(C0[2], F[2], toFire);
+  const plaque = w >= 17.5 && w < 49.0, read = smooth(40.7, 42.0, w), toss = smooth(48.5, 49.0, w), sit = smooth(50.2, 52, w);
   const pose = {
     x, z, yaw: 0, hunch: 0.95 * (1 - smooth(5.8, 8.6, w)), revealTruth: smooth(8.8, 9.48, w), redNails: w < 17.2, senileTime: 0,
-    shuffle: (w > 17.7 && w < 19.2) || (w > 22.6 && w < 24.4) ? 0.6 : 0, crouch: 0.3 * sit,
-    headTilt: 0.06 * smooth(9.6, 11, w) * (1 - smooth(17, 18, w)), headTurn: plaque ? -0.22 * (1 - toss) : 0,
+    shuffle: w > 19.0 && w < 22.4 ? 0.6 : 0, crouch: 0.3 * sit,
+    headTilt: 0.06 * smooth(9.6, 11, w) * (1 - smooth(17, 18, w)), headTurn: plaque ? -0.22 * read * (1 - toss) : 0,
   };
-  if (w >= 19.2 && w < 20.2) pose.reachDown = pulse(19.2, 20.2, w, 0.3);                 // into the drawer
-  if (rope) pose.holdRope = 1 - 0.5 * lower, pose.reachDown = 0.5 * lower;
-  if (plaque) pose.armR = [lerp(lerp(0.3, 0.75, smooth(42.6, 43.6, w)), 1.25, toss), lerp(2.2, 0.5, toss), 0.5];
+  // low at her side; up beside her face to read it; out over the coals
+  if (plaque) pose.armR = [lerp(lerp(0.3, 0.75, read), 1.25, toss), lerp(lerp(0.75, 2.2, read), 0.5, toss), 0.5];
   if (w >= 49.0) { const warm = smooth(50.4, 52.2, w); pose.armR = [lerp(0.3, 1.05, warm), lerp(0.3, 0.25, warm), lerp(0.3, 0.55, warm)]; pose.armL = [0.1 + 0.15 * warm, 0.3 + 0.6 * warm, 0.3 + 0.6 * warm]; }   // one hand out over the coals
   return { pose, plaque };
 }
@@ -536,13 +539,13 @@ export function shotsHouseEnding() {
         move: ({ time: t }) => { const k = smooth(250.4, 254.2, t), p = smooth(254.4, 257.5, t); return { target: [C0[0], lerp(2.3, 3.1, k), C0[2]], dist: lerp(8.2, 6.9, k) - 1.2 * p }; },
         focus: (t) => [C0[0], lerp(2.3, 3.3, smooth(250.4, 254.2, t)), C0[2] + 0.1], ...STAGE_LENS },
       { bars: 2, preset: 'closeup', fov: 27, target: [WIPE_NAIL_FOCUS[0] + 0.22, WIPE_NAIL_FOCUS[1], WIPE_NAIL_FOCUS[2]], azimDeg: 0, pitchDeg: 10, dist: 6.1, move: { kind: 'truck', right: -0.65 }, focus: WIPE_NAIL_FOCUS, ...MACRO_LENS },
-      // the drawer, the rope, the fire
-      { bars: 3, preset: 'closeup', fov: 28, target: [2.7, 2.3, -0.9], azimDeg: -8, pitchDeg: 12, dist: 8.6,
-        move: ({ time: t }) => { const k = smooth(267.2, 269.6, t); return { target: [lerp(2.7, 3.5, k), lerp(2.3, 2.3, k), lerp(-0.9, -0.3, k)], azimDeg: lerp(-8, 4, k), dist: lerp(8.6, 8.2, k) - 1.2 * smooth(262.5, 267, t) * (1 - k) }; },
+      // the plaque in her hand; she takes it across to the fire
+      { bars: 3, preset: 'closeup', fov: 28, target: [C0[0] + 0.5, 2.3, C0[2]], azimDeg: -8, pitchDeg: 12, dist: 8.6,
+        move: ({ time: t }) => { const m = motherAct7At(t).pose, k = smooth(264.0, 267.4, t); return { target: [m.x + lerp(0.5, 0.8, k), 2.3, m.z], azimDeg: lerp(-8, 4, k), dist: lerp(8.6, 7.9, k) }; },
         focus: (t) => { const m = motherAct7At(t).pose; return [m.x, 2.5, m.z]; }, ...STAGE_LENS },
       { bars: 3, preset: 'medium', fov: 29, target: [0.9, 1.7, -11.3], azimDeg: 0, pitchDeg: 17, dist: 12.6, move: { kind: 'push', by: -2.6 }, focus: [1.0, 1.2, -11.2], ...STAGE_LENS, focusBand: 0.8 },
       { bars: 3, preset: 'closeup', fov: 27, target: [5.4, 2.5, -11.45], azimDeg: -6, pitchDeg: 9, dist: 8.2, move: { kind: 'push', by: -1.6 }, focus: [5.4, 2.5, -11.4], ...CLOSE_LENS },
-      // the rope goes in
+      // by the fire: she holds his plaque up and reads it
       { bars: 2, preset: 'closeup', fov: 29, target: [3.95, 2.0, -0.2], azimDeg: 6, pitchDeg: 13, dist: 9.2, move: { kind: 'push', by: -0.8 }, focus: [4.2, 1.6, 0.1], ...STAGE_LENS },
       { bars: 2, preset: 'closeup', fov: 27, target: [F[0] + 0.35, 3.15, F[2]], azimDeg: 8, pitchDeg: 7, dist: 5.8, move: { kind: 'push', by: -0.7 }, focus: [F[0], 3.2, F[2] + 0.1], ...CLOSE_LENS },
       { bars: 2, preset: 'wide', from: { target: [3.7, 2.2, -0.2], azimDeg: 6, pitchDeg: 14, dist: 10.8, fov: 28 }, to: { target: [0.6, 2.4, 0.0], azimDeg: 3, pitchDeg: 28, dist: 23.0, fov: 31 }, focus: [3.0, 2.0, 0.0], ...STAGE_LENS, focusBand: 0.9 },

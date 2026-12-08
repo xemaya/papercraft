@@ -93,7 +93,7 @@ export const LINES = [
   // ---- Act 2: 草丛后面 (40.0 - 85.0s, Sheet 2: house_courtyard) ----
   { t0: A.act2_courtyard + 7.5,  t1: A.act2_courtyard + 10.9, ...SP.wife, text: '啊——！草丛里……草丛里躺着个孩子！', x: 0.24, tilt: -0.014 },
   { t0: A.act2_courtyard + 13.0, t1: A.act2_courtyard + 16.2, ...SP.man,  text: '红头绳……是寻人启事上那个孩子。', x: -0.2, tilt: 0.008 },
-  { t0: A.act2_courtyard + 17.8, t1: A.act2_courtyard + 21.2, ...SP.man,  text: '外面那个小女孩……是不是你干的？！', x: -0.22, tilt: 0.009 },
+  { t0: A.act2_courtyard + 17.8, t1: A.act2_courtyard + 21.2, ...SP.man,  text: '外面那个小女孩……是怎么回事？！', x: -0.22, tilt: 0.009 },
   { t0: A.act2_courtyard + 21.5, t1: A.act2_courtyard + 24.9, ...SP.son,  text: '她自己跑进院子的，非哭着吵着要回家。', x: 0.24, tilt: -0.008 },
   { t0: A.act2_courtyard + 25.3, t1: A.act2_courtyard + 29.0, ...SP.son,  text: '她不想和我玩，我嫌她太吵，就堵住她的嘴。', x: 0.22, tilt: -0.009 },
   { t0: A.act2_courtyard + 29.3, t1: A.act2_courtyard + 32.4, ...SP.son,  text: '谁知道她那么不经捂，一下就不动了。', x: 0.24, tilt: -0.007 },
@@ -106,26 +106,26 @@ export const LINES = [
 
   // ---- Act 4: 挨户排查 (115.0 - 155.0s, Sheet 3: split_panic): every card sits inside the shot of the one who speaks ----
   { t0: A.act4_split + 0.6,      t1: A.act4_split + 4.6,      ...SP.police, text: '河滩发现走失女童遗体，整条街挨家排查！', x: -0.2, tilt: -0.008 },
-  { t0: A.act4_split + 6.9,      t1: A.act4_split + 9.75,     ...SP.wife,   text: '警灯过来了！他们在挨家挨户敲门！', x: 0.22, tilt: 0.01 },
+  { t0: A.act4_split + 6.9,      t1: A.act4_split + 9.75,     ...SP.wife,   text: '警灯过来了！他们在挨家挨户地查！', x: 0.22, tilt: 0.01 },
   { t0: A.act4_split + 9.95,     t1: A.act4_split + 12.45,    ...SP.man,    text: '小声点！天那么黑，没人看见我。', x: -0.2, tilt: -0.007 },
   { t0: A.act4_split + 12.9,     t1: A.act4_split + 16.9,     ...SP.son,    text: '吵死了，把窗帘拉上，别耽误我打通关。', x: 0.24, tilt: 0.009 },
   { t0: A.act4_split + 18.6,     t1: A.act4_split + 22.3,     ...SP.police, text: '这家查完了。下一户，街角那栋旧宅。', x: -0.22, tilt: -0.009 },
   { t0: A.act4_split + 23.0,     t1: A.act4_split + 26.6,     ...SP.wife,   text: '他们往这边来了……下一家就是我们！', x: 0.2, tilt: 0.01 },
   { t0: A.act4_split + 28.3,     t1: A.act4_split + 31.9,     ...SP.mother, text: '嘿嘿……亮晶晶……红的，蓝的……', x: 0.14, tilt: -0.01 },
-  { t0: A.act4_split + 33.6,     t1: A.act4_split + 37.4,     ...SP.police, text: '这家灯还亮着。先去后院看一圈，再敲门。', x: -0.2, tilt: -0.008 },
+  { t0: A.act4_split + 33.6,     t1: A.act4_split + 37.4,     ...SP.police, text: '这家灯还亮着，门也没关。先去后院看一圈。', x: -0.2, tilt: -0.008 },
 
   // ---- Act 5: 红指甲 (155.0 - 195.0s, Sheet 3: split_panic) ----
   { t0: A.act5_red_nails + 0.6,  t1: A.act5_red_nails + 3.9,  ...SP.wife,   text: '衣领上有抓痕……得有人替儿子顶罪。', x: 0.2, tilt: 0.009 },
   { t0: A.act5_red_nails + 4.3,  t1: A.act5_red_nails + 7.3,  ...SP.wife,   text: '妈反正傻了。疯子杀人，不用坐牢。', x: 0.24, tilt: -0.008 },
   { t0: A.act5_red_nails + 10.8, t1: A.act5_red_nails + 14.8, ...SP.man,    text: '……妈，别乱动，儿子给你涂好看的红指甲。', x: -0.18, tilt: 0.008 },
   { t0: A.act5_red_nails + 28.0, t1: A.act5_red_nails + 32.2, ...SP.mother, text: '嘿嘿……红指甲，像花一样……真好看呀……', x: 0.14, tilt: -0.01 },
-  { t0: A.act5_red_nails + 35.2, t1: A.act5_red_nails + 38.8, ...SP.police, text: '开门！警察办案，屋里的人快开门！', x: -0.2, tilt: -0.01 },
+  { t0: A.act5_red_nails + 35.2, t1: A.act5_red_nails + 38.8, ...SP.police, text: '警察办案！屋里的人，谁都不许动！', x: -0.2, tilt: -0.01 },
 
   // ---- Act 6: 木牌 (195.0 - 245.0s, Sheet 4: house_ending) ----
   { t0: A.act6_plaque + 0.8,     t1: A.act6_plaque + 4.4,     ...SP.police, text: '老人家，跟我们回局里走一趟吧。', x: -0.22, tilt: -0.007 },
   { t0: A.act6_plaque + 10.6,    t1: A.act6_plaque + 14.6,    ...SP.man,    text: '这块木牌……是我八岁那年，亲手刻给她的。', x: 0.0, tilt: 0.006 },
   { t0: A.act6_plaque + 15.8,    t1: A.act6_plaque + 19.6,    ...SP.boy,    text: '娘，这是我刻的！等我长大了，天天护着你！', x: -0.18, tilt: -0.007 },
-  { t0: A.act6_plaque + 20.6,    t1: A.act6_plaque + 25.0,    ...SP.man,    text: '那时候她的手那么暖……这块木头，她揣了一辈子。', x: 0.12, tilt: 0.008 },
+  { t0: A.act6_plaque + 20.4,    t1: A.act6_plaque + 25.5,    ...SP.man,    text: '那时候她的手那么暖……她什么都不记得了，还带着这块木头在身上。', x: 0.12, tilt: 0.008 },
   { t0: A.act6_plaque + 28.0,    t1: A.act6_plaque + 31.4,    ...SP.man,    text: '停下！别抓我妈！人根本不是她杀的！', x: -0.22, tilt: -0.011 },
   { t0: A.act6_plaque + 32.0,    t1: A.act6_plaque + 36.2,    ...SP.man,    text: '是我儿子害的人，尸是我抛的，红指甲也是我涂的！', x: -0.18, tilt: 0.01 },
   { t0: A.act6_plaque + 37.3,    t1: A.act6_plaque + 40.6,    ...SP.wife,   text: '你疯了吗？！你想害死我们全家吗！！', x: 0.24, tilt: -0.012 },
@@ -137,19 +137,20 @@ export const LINES = [
   { t0: A.act7_truth + 12.9,     t1: A.act7_truth + 17.2,     ...SP.mother, text: '装了七年傻。七年，没有一个人认真看过我的眼睛。', x: 0.16, tilt: -0.006 },
   { t0: A.act7_truth + 17.9,     t1: A.act7_truth + 21.1,     ...SP.mother, text: '儿媳的巴掌，孙子的唾沫，我都不记。', x: -0.16, tilt: 0.006 },
   { t0: A.act7_truth + 21.4,     t1: A.act7_truth + 24.9,     ...SP.mother, text: '我只记我儿子——每一回，他都把脸转开。', x: -0.14, tilt: -0.005 },
-  { t0: A.act7_truth + 25.5,     t1: A.act7_truth + 28.9,     ...SP.mother, text: '那天，孙子把那孩子捂晕了，自己先吓跑了。', x: -0.18, tilt: 0.007 },
+  { t0: A.act7_truth + 25.5,     t1: A.act7_truth + 28.9,     ...SP.mother, text: '那天，那孩子被捂晕了，孙子吓得先跑了。', x: -0.18, tilt: 0.007 },
   { t0: A.act7_truth + 29.2,     t1: A.act7_truth + 32.4,     ...SP.mother, text: '她还有一口气。是我蹲下去，替他收了尾。', x: 0.18, tilt: -0.007 },
-  { t0: A.act7_truth + 32.8,     t1: A.act7_truth + 36.85,    ...SP.mother, text: '红指甲，我伸手让他们涂。木牌，是我自己塞进袖口的。', x: 0.0, tilt: 0.005 },
-  { t0: A.act7_truth + 37.0,     t1: A.act7_truth + 39.9,     ...SP.mother, text: '我只赌一样：我儿子，还剩一点良心。', x: 0.1, tilt: -0.005 },
-  { t0: A.act7_truth + 40.6,     t1: A.act7_truth + 44.7,     ...SP.mother, text: '他八岁那年的一点真心，我存了四十年。今天，花掉了。', x: -0.12, tilt: 0.005 },
+  { t0: A.act7_truth + 32.8,     t1: A.act7_truth + 35.4,     ...SP.mother, text: '幸好那个木牌，我还没扔掉。', x: 0.0, tilt: 0.005 },
+  { t0: A.act7_truth + 36.2,     t1: A.act7_truth + 38.6,     ...SP.mother, text: '我太了解我儿子了。', x: 0.1, tilt: -0.005 },
+  { t0: A.act7_truth + 40.6,     t1: A.act7_truth + 44.6,     ...SP.mother, text: '他总以为自己是个好人，其实就是个窝囊废。', x: -0.12, tilt: 0.005 },
   { t0: A.act7_truth + 45.6,     t1: A.act7_truth + 48.4,     ...SP.mother, text: '长命百岁……好孩子，娘会的。', x: 0.1, tilt: -0.005 },
-  { t0: A.act7_truth + 50.1,     t1: A.act7_truth + 53.1,     ...SP.mother, text: '天黑透了。这间屋子，总算能喘口气了。', x: 0.0, tilt: 0.004 },
+  { t0: A.act7_truth + 50.0,     t1: A.act7_truth + 53.2,     ...SP.mother, text: '那孩子叫什么来着？……算了，不要紧。', x: 0.0, tilt: 0.004 },
   { t0: A.act7_truth + 53.3,     t1: A.act7_truth + 54.9,     sub: '全 剧 终', text: '红 指 甲', size: 62, tilt: 0.0 },
 ];
 
-// Paper flats crossing the lens on exact act boundaries:
+// Paper flats crossing the lens on exact cuts:
 // 1. 85.0s (Act 2 -> Act 3): dark slate rain-shoji sliding flat
-// 2. 115.0s (Sheet 2 -> Sheet 3): dark investigation shutter flip flat
+// 2. 110.0s (the grave -> the upstairs window): dark leaves, sliding
+// 3. 115.0s (Sheet 2 -> Sheet 3): dark investigation shutter flip flat
 export const FLATS = [
   {
     t: A.act3_disposal,
@@ -174,6 +175,14 @@ export const FLATS = [
       });
       P.innerShade('#0e1117', { alpha: 0.35, blurPx: 28 });
     },
+  },
+  {
+    // 110.0s: he looks back at the house, and a dark flat of leaves crosses the lens on the way there
+    t: A.act3_disposal + 25.0,
+    kind: 'slide',
+    style: 'leaves',
+    colors: ['#1c232d', '#2a3440', '#12171e'],
+    lead: 0.42,          // the last stamp of his heel is still seen
   },
   {
     t: A.act4_split,

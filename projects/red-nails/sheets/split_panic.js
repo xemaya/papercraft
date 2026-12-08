@@ -5,10 +5,11 @@
 //   (parents panicking at window, Son mashing controller before live arcade TV) -> Hard Cut back outside as Police reach
 //   next-door Neighbor #2 -> Hard Cut inside as red/blue strobe slashes across the Couple's faces & the Demented Old Mother
 //   rocking vacantly with her spinning paper pinwheel -> Hard Cut outside as Police boots & flashlight hit THEIR front gate!
-// - Act 5 (`act5_red_nails`, 155.0 - 195.0s, 16 bars): Tight vanity conspiracy -> Man kneels before Old Mother with open
-//   crimson lipstick -> Rebuilt Upright 3D Hand & Gold-Crimson Lipstick Hero Stage (Shots 5.3 & 5.4) paints all 5 withered
-//   fingernails vivid crimson -> Portrait Close-Up of Old Mother wiggling 10 red nails beside her beaming childlike smile ->
-//   thunderous police pounding at the door!
+// - Act 5 (`act5_red_nails`, 155.0 - 195.0s, 16 bars): the two of them at the dresser; only when she has finished does he
+//   bend and close his hand on the lipstick (it is never seen in a hand again) -> he kneels and takes his mother by the wrist
+//   -> the upright hand stage (shots 5.3 & 5.4): his hand clamped on her palm, two nails painted slowly, the forefinger and,
+//   after a cut in time, the last one -> the old mother holds up her red nails, he still on his knees with his head down ->
+//   the door of this house stands open: the police walk straight in, and he gets up. (Nobody knocks anywhere in this film.)
 
 import * as P2 from '../papercraft/lib/paperkit-2d.js';
 import { makeCard } from '../papercraft/lib/paperkit-3d.js';
@@ -42,6 +43,35 @@ import {
   makeShrubFactory,
   makeDeadTreeFactory,
 } from '../cast.js';
+
+// ---- Act 5, the nails ----
+const LIPSTICK_X = 1.75, LIPSTICK_TAKEN = 7.15;       // where it stands on the dresser, and when his hand closes on it
+const MAN_VANITY_X = 0.75, MAN_KNEEL_X = 4.55, MAN_KNEEL_Z = 0.9;
+/**
+ * The close-up (u = seconds into act 5, 15.0 .. 27.5): two nails only, and slowly. First the forefinger: the lipstick comes
+ * down, waits, touches, is drawn from the cuticle to the tip, and goes over it again harder. Then a cut in time: the hand is
+ * all but done, and the last nail is drawn the same way. All through it his other hand has her by the palm.
+ */
+function nailPaintAt(u) {
+  if (u < 22.5) {
+    const touch = 16.875, flinchT = u - touch;
+    const p1 = smooth(17.1, 19.8, u), back = smooth(19.9, 20.7, u), p2 = smooth(20.9, 22.1, u);
+    const lift = lerp(1.9, 0.22, smooth(15.0, 16.3, u)) * (1 - smooth(16.45, touch, u)) + 0.2 * pulse(19.8, 20.9, u, 0.35) + 0.3 * smooth(22.15, 22.5, u);
+    return {
+      target: 1, coats: [0, p1, 0, 0, 0], coatWide: [0, p2, 0, 0, 0],
+      stroke: u < 19.9 ? p1 : u < 20.9 ? lerp(1, 0.08, back) : lerp(0.08, 1, p2), lift,
+      grip: 1, press: 0.6 * pulse(16.7, 22.2, u, 0.5) + (flinchT > 0 ? Math.exp(-flinchT * 2.5) : 0),
+      flinch: flinchT > 0 ? 0.075 * Math.exp(-flinchT * 4.5) * Math.sin(flinchT * 34) : 0,
+    };
+  }
+  const touch = 23.4, flinchT = u - touch, p = smooth(23.6, 26.3, u);
+  return {
+    target: 4, coats: [1, 1, 1, 1, p], coatWide: [1, 1, 1, 1, smooth(25.6, 26.6, u)],
+    stroke: p, lift: 0.45 * (1 - smooth(22.6, touch, u)) + 1.5 * smooth(26.8, 27.6, u),
+    grip: 1, press: 0.6 * pulse(23.2, 26.6, u, 0.5) + (flinchT > 0 ? Math.exp(-flinchT * 2.5) : 0),
+    flinch: flinchT > 0 ? -0.06 * Math.exp(-flinchT * 4.5) * Math.sin(flinchT * 34) : 0,
+  };
+}
 
 export function buildSplitPanic() {
   const H = createHarness({
@@ -169,7 +199,7 @@ export function buildSplitPanic() {
       P.layer((g) => { g.fillStyle = C.crimson; g.fillRect(-0.06, 0.22, 0.12, 0.15); }, C.crimson, { depth: 0.5 });
     },
   });
-  vanityLipstick.position.set(2.05, 1.24, -2.18);
+  vanityLipstick.position.set(LIPSTICK_X, 1.24, -2.18); vanityLipstick.scale.setScalar(1.3);
   vanityLipstick.userData.dofLabel = '梳妆台口红';
   vanityLipstick.userData.dofRole = 'heroProp';
   H.scene.add(vanityLipstick);
@@ -178,7 +208,7 @@ export function buildSplitPanic() {
 
   // Rebuilt Upright 3D Sculpted Hand & Gold-Crimson Lipstick Stage (visible solely during Shots 5.3 & 5.4: 170.0 - 182.5s!)
   const uprightNailStage = createUprightNailStage(H, {
-    x: UPRIGHT_NAIL_POS[0], y: UPRIGHT_NAIL_POS[1], z: UPRIGHT_NAIL_POS[2], yaw: 0, seed: 801,
+    x: UPRIGHT_NAIL_POS[0], y: UPRIGHT_NAIL_POS[1], z: UPRIGHT_NAIL_POS[2], yaw: 0, seed: 801, backdropSize: [9.0, 5.2],
   });
 
   const man = createMan(H, 121);
@@ -187,14 +217,7 @@ export function buildSplitPanic() {
   const mother = createOldMother(H, 421);
   H.scene.add(man.root, wife.root, son.root, mother.root);
 
-  for (const [kt, sz, dist] of [
-    [A.act4_split + 1.8, 0.42, 7], [A.act4_split + 2.2, 0.42, 7],
-    [A.act4_split + 18.2, 0.58, 4.5], [A.act4_split + 18.55, 0.58, 4.5],
-    [A.act5_red_nails + 35.3, 0.85, 2], [A.act5_red_nails + 35.65, 0.85, 2], [A.act5_red_nails + 36.0, 0.88, 2],
-  ]) {
-    H.cue(kt, () => H.recordFlap({ size: sz, up: true, pan: -0.3, distance: dist }));
-  }
-
+  const wristV = new H.THREE.Vector3();
   const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 53, wind: [0.5, 0.15] });
   life.motes({ count: 38, rise: true, glow: false, colors: ['#bfb8aa', '#9299ad'], day: 0.4, night: 0.7 });
 
@@ -214,8 +237,8 @@ export function buildSplitPanic() {
     }
     if (H.lampLights[1]) {
       H.lampLights[1].color.set(raidPulse > 0.5 ? C.policeLightB : C.crimson);
-      const doorPound = inAct5 ? smooth(A.act5_red_nails + 34.5, A.act5_red_nails + 36.0, t) * 5.0 : 0;
-      H.lampLights[1].intensity = inNailCloseup ? 0.6 : lerp(1.0, 5.2, approach) + doorPound;
+      const inTheRoom = inAct5 ? smooth(A.act5_red_nails + 34.8, A.act5_red_nails + 36.2, t) * 5.0 : 0;      // the patrol light comes in with them
+      H.lampLights[1].intensity = inNailCloseup ? 0.6 : lerp(1.0, 5.2, approach) + inTheRoom;
     }
 
     // Hide living room walls/furniture behind the dedicated dark-velvet macro diorama stage during Shots 5.3 & 5.4
@@ -227,18 +250,21 @@ export function buildSplitPanic() {
     tvRig.root.visible = !inNailCloseup;
     if (!inNailCloseup) tvRig.update(t, true);
 
-    const paintProgress = smooth(A.act5_red_nails + 15.3, A.act5_red_nails + 27.0, t) * 5.0;
-    uprightNailStage.setState({
-      visible: inNailCloseup,
-      paintedCount: paintProgress,
-      mode: inNailCloseup ? 'paint' : 'idle',
-      trembleTime: t,
-    });
+    uprightNailStage.setState(inNailCloseup ? { visible: true, mode: 'slow', trembleTime: t, ...nailPaintAt(t - A.act5_red_nails) } : { visible: false });
 
-    vanityLipstick.visible = !inNailCloseup && t < A.act5_red_nails + 3.0;
+    // the lipstick stands on the dresser until he bends down and closes his hand on it; after that it is never seen in a hand
+    vanityLipstick.visible = !inNailCloseup && t < A.act5_red_nails + LIPSTICK_TAKEN;
 
     const showPolice = !inAct5 && !inNailCloseup;
-    cop1.root.visible = cop2.root.visible = showPolice;
+    // the door of this house stands open: at the end of act 5 they simply walk in along the front of the room, one behind the other
+    const u5in = t - A.act5_red_nails, walkIn = inAct5 && u5in >= 34.6;
+    cop1.root.visible = cop2.root.visible = showPolice || walkIn;
+    if (walkIn) {
+      const k = smooth(34.8, 37.6, u5in), stepUp = (x) => 0.36 * smooth(-3.4, -2.75, x);
+      const x1 = lerp(-7.4, -0.9, k), x2 = x1 - 1.9;
+      cop1.pose({ x: x1, y: stepUp(x1), z: 2.6, facing: 1, walk: 0.8 * pulse(34.8, 37.6, u5in, 0.35), phase: x1 * 2.05, aim: 0.75, flashlight: true, t });
+      cop2.pose({ x: x2, y: stepUp(x2), z: 2.6, facing: 1, walk: 0.8 * pulse(34.8, 37.6, u5in, 0.35), phase: x2 * 2.05 + 1.7, note: true, flashlight: false, t });
+    }
     const u4 = t - A.act4_split;
     neighbor.root.visible = showPolice && u4 >= 17.5 && u4 < 24.0;
     if (showPolice) {
@@ -271,27 +297,34 @@ export function buildSplitPanic() {
         });
       } else {
         const u = t - A.act5_red_nails;
-        const toMom = smooth(7.6, 10.4, u), recoilDoor = smooth(35.0, 36.4, u), kneel = smooth(10.3, 11.2, u) * (1 - smooth(34.4, 35.0, u));
-        man.pose({
-          x: lerp(lerp(0.75, 5.75, toMom), 4.4, recoilDoor), y: 0.36, z: lerp(lerp(-1.2, 1.25, toMom), 0.2, recoilDoor),
-          facing: recoilDoor > 0.3 ? -1 : 1, walk: Math.max(pulse(7.6, 10.4, u, 0.4), pulse(35.0, 36.4, u, 0.3)),
-          kneel, reach: 0.8 * kneel, holdLipstick: u >= 3.3 && u < 34.4, hunch: 0.22 + 0.15 * smooth(3.3, 6, u) * (1 - toMom),
-          armN: u < 7.6 && u >= 2.6 ? [lerp(0.06, 0.95, pulse(2.6, 5.4, u, 0.5)), 0.8] : null, tremble: kneel * 0.6, t,
-        });
-        const give = pulse(2.2, 3.5, u, 0.35), toMother = pulse(4.3, 7.5, u, 0.4);
-        wife.pose({
-          x: lerp(2.6, 2.2, recoilDoor), y: 0.36, z: -1.25,
-          facing: recoilDoor > 0.3 ? -1 : toMother > 0.5 || u > 7.5 ? 1 : -1,
-          point: Math.max(0.55 * give, 0.9 * toMother), panic: Math.max(0.35 * (1 - give) * (1 - toMother) * (u < 7.5 ? 1 : 0), recoilDoor), cover: 0.7 * smooth(36.2, 37, u), t,
-        });
-        son.pose({ x: SON_ACT4_TV_POS[0], y: 0.36, z: SON_ACT4_TV_POS[2], yaw: -0.32, facing: -1, sit: 1, playTime: t, lookUp: 0.5 * smooth(35.2, 36, u) });
-        const nailsDone = u >= 27.0, give2 = smooth(10.8, 12.0, u) * (nailsDone ? 0 : 1);
+        const toMom = smooth(8.0, 10.6, u), recoilDoor = smooth(35.5, 36.9, u), kneel = smooth(10.5, 11.4, u) * (1 - smooth(35.3, 35.9, u));   // he is still on his knees when they knock
+        const nailsDone = u >= 27.0, held = smooth(11.3, 12.3, u) * (nailsDone ? 0 : 1), after = nailsDone ? 1 : 0;
+        // she is posed first: his hand is put where her wrist actually is
         mother.pose({
           x: MOTHER_ACT5_POS[0], y: 0.36, z: MOTHER_ACT5_POS[2], yaw: -0.22, crouch: 0.48, hunch: 0.88,
-          redNails: nailsDone, showPinwheel: u < 9.8, senileTime: t, wiggle: t,
-          raiseHands: nailsDone ? smooth(27.5, 28.8, u) : 0,
-          armL: give2 > 0.02 ? [lerp(0.1, 1.15, give2), lerp(0.25, 0.3, give2), 0.35] : null,
+          redNails: nailsDone, showPinwheel: !nailsDone, senileTime: t, wiggle: t,
+          raiseHands: nailsDone ? smooth(27.9, 29.2, u) : 0,
+          armL: held > 0.02 ? [lerp(0.25, 1.2, held), lerp(1.2, 0.35, held), lerp(0.5, 0.42, held)] : null,
         });
+        mother.root.updateMatrixWorld(true);
+        const wrist = mother.hands.L.getWorldPosition(wristV);
+        // he hears her out with his head down, bends to the dresser for the lipstick only when she has finished, and goes
+        const bow = smooth(1.6, 3.6, u) * (1 - smooth(4.4, 5.6, u)), take = pulse(6.3, 8.3, u, 0.75);
+        man.pose({
+          x: lerp(lerp(MAN_VANITY_X, MAN_KNEEL_X + 0.05 * after, toMom), 4.4, recoilDoor), y: 0.36,     // clear of her raised hands, however she sways
+          z: lerp(lerp(-0.6, MAN_KNEEL_Z, smooth(0, 0.5, toMom)), 0.2, recoilDoor),
+          facing: recoilDoor > 0.3 ? -1 : 1, walk: Math.max(pulse(8.0, 10.6, u, 0.4), pulse(35.5, 36.9, u, 0.3)),
+          kneel, hunch: 0.22 + 0.2 * bow + 0.5 * take + 0.16 * kneel * (1 - after) + 0.3 * after * kneel, nod: 0.25 * bow + 0.3 * after * kneel,
+          armN: take > 0.01 ? [lerp(0.06, 0.5, take), lerp(0.15, 0.1, take)] : null,
+          grabAt: [wrist.x + 0.16, wrist.y + 0.03], grab: held * kneel, tremble: held * 0.5, t,
+        });
+        const give = pulse(0.8, 2.6, u, 0.4), toMother = pulse(4.3, 7.5, u, 0.4);
+        wife.pose({
+          x: lerp(2.75, 2.2, recoilDoor), y: 0.36, z: -1.3,
+          facing: recoilDoor > 0.3 ? -1 : toMother > 0.5 || u > 7.5 ? 1 : -1,
+          point: Math.max(0.5 * give, 0.9 * toMother), panic: Math.max(0.35 * (1 - give) * (1 - toMother) * (u < 7.5 ? 1 : 0), recoilDoor), cover: 0.7 * smooth(36.2, 37, u), t,
+        });
+        son.pose({ x: SON_ACT4_TV_POS[0], y: 0.36, z: SON_ACT4_TV_POS[2], yaw: -0.32, facing: -1, sit: 1, playTime: t, lookUp: 0.5 * smooth(35.2, 36, u) });
       }
     }
 

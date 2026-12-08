@@ -11,8 +11,8 @@
 //   1. 5.8-SECOND FALSE-ENDING DEAD SILENCE (245.0 - 250.8s): Dim room, zero music, zero captions, Old Mother completely
 //      motionless & bowed so viewers believe the tragedy is over.
 //   2. Transformation (250.8 - 257.5s): Spine straightens vertebra by vertebra & head snaps 180° to icy lethal clarity!
-//   3. Upright 3D Hand Stage wipes off red lipstick -> drawer opens for blood-stained hemp rope -> dropped into glowing
-//      charcoal brazier -> True Murder & Calculated Plaque-Trap Flashback (270.0 - 285.0s) -> rope turns to ash & curtain close!
+//   3. Upright 3D Hand Stage wipes off red lipstick -> she takes the plaque across to the brazier -> True Murder &
+//      Plaque-Trap Flashback (270.0 - 285.0s; no rope, her two hands) -> she reads the plaque, drops it in the fire & curtain close!
 
 import * as P2 from '../papercraft/lib/paperkit-2d.js';
 import { makeCard } from '../papercraft/lib/paperkit-3d.js';
@@ -48,7 +48,6 @@ import {
   createUprightNailStage,
   createWoodenPlaque,
   createCharcoalBrazier,
-  createBloodiedRope,
   buildCutawayRoom,
   makeShrubFactory,
   makeDeadTreeFactory,
@@ -147,7 +146,6 @@ export function buildHouseEnding() {
 
   const brazier = createCharcoalBrazier(H, { x: BRAZIER_POS[0], z: BRAZIER_POS[2], seed: 881 });
   brazier.group.position.y = 0.36;
-  const rope = createBloodiedRope(H, { seed: 911 });
 
   const plaque = createWoodenPlaque(H, { x: PLAQUE_ROOT_POS[0], z: PLAQUE_ROOT_POS[2], scale: 0.5, seed: 851 });
   plaque.root.position.y = 0.36;
@@ -244,7 +242,6 @@ export function buildHouseEnding() {
   H.cue(A.act6_plaque + 6.7,  () => H.recordFlap({ size: 0.42, up: false, pan: -0.1, distance: 2 }));
   H.cue(A.act6_plaque + 6.92, () => H.recordFlap({ size: 0.25, up: true, pan: -0.1, distance: 2 }));
   H.cue(A.act7_truth + 8.8,  () => H.recordFlap({ size: 0.52, up: true, pan: 0, distance: 1.4 }));
-  H.cue(A.act7_truth + 18.0, () => H.recordFlap({ size: 0.42, up: true, pan: 0.2, distance: 2 }));
 
   const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 79, wind: [0.18, 0.08] });
   life.motes({ count: 44, rise: true, glow: true, colors: ['#ffba66', '#e05826'], day: 0.4, night: 1.0 });
@@ -271,7 +268,7 @@ export function buildHouseEnding() {
 
     const M7 = inAct7 ? motherAct7At(t) : null;
     const flick = 0.84 + 0.16 * Math.sin(t * 11.3) + 0.08 * Math.cos(t * 17.7);
-    const flare = inAct7 ? 1 + 1.3 * Math.max(pulse(41.0, 44.5, w, 0.5), pulse(49.3, 53, w, 0.5)) : 1;
+    const flare = inAct7 ? 1 + 1.3 * pulse(49.3, 53, w, 0.5) : 1;
     if (H.lampLights[0]) H.lampLights[0].intensity = lerp(0.4, 6.8 * flick * flare, inAct7 && !inCrimeFb ? smooth(6.0, 12.0, w) : 0);
     if (H.lampLights[1]) {
       const pOn = !inAct7 && !inWarmFb ? 1 - smooth(47.0, 49.8, u) : 0;
@@ -294,7 +291,7 @@ export function buildHouseEnding() {
       plaque.card.rotation.z = lerp(1.2, -0.12, dropK);
     }
 
-    // ...and at the very end the plaque follows the rope
+    // ...and at the very end it goes into the fire
     if (inAct7 && w >= 48.95 && !hidePresent) {
       const fall = smooth(48.95, 49.45, w), ash = smooth(49.6, 54.5, w);
       plaque.root.visible = true;
@@ -302,17 +299,10 @@ export function buildHouseEnding() {
       plaque.card.rotation.z = lerp(0.3, 1.45, fall);
     }
 
-    // the drawer and the rope
+    // the drawer stays shut: there is nothing in it she needs any more
     drawer.visible = !hidePresent;
-    drawer.position.set(2.85 - 0.02, 0.36 + 0.82, -1.72 + 0.2 + 0.5 * (inAct7 ? smooth(19.3, 19.9, w) : 0));
+    drawer.position.set(2.85 - 0.02, 0.36 + 0.82, -1.72 + 0.2);
     drawer.rotation.y = -0.15;
-    const inFire = inAct7 && w >= 41.2 && w < 53 && !hidePresent;
-    rope.root.visible = inFire;
-    if (inFire) {
-      const fall = smooth(41.2, 41.7, w), ash = smooth(42, 52, w);
-      rope.root.position.set(lerp(MOTHER_FIRE_POS[0] + 1.1, BRAZIER_POS[0] - 0.1, fall), 0.36 + lerp(1.75, 0.95 - 0.3 * ash, fall) + 0.3 * Math.sin(Math.PI * fall), lerp(0.3, BRAZIER_POS[2] + 0.5, fall));
-      rope.card.rotation.x = lerp(-0.2, -1.1, fall); rope.root.scale.setScalar(1 - 0.5 * ash);
-    }
 
     // 1960-something, the apricot tree in flower
     if (inWarmFb) {
@@ -333,7 +323,9 @@ export function buildHouseEnding() {
         fbGirl.card.rotation.z = 0.035 * Math.sin(cu * 7) * pulse(1.2, 5.6, cu, 0.5);          // she is breathing
         const come = smooth(1.6, 4.6, cu), down = smooth(4.7, 5.9, cu);
         // bent double over her from behind: nothing of her goes into the ground
-        fbMomKiller.pose({ x: lerp(8.6, 2.1, come), y: 0, z: -12.15, hunch: 0.05 + 1.25 * down, crouch: 0, revealTruth: 1, holdRope: 1 - 0.3 * down, reachDown: down, shuffle: come < 1 ? 1 : 0, headTilt: 0.05 * Math.sin(cu * 30) * pulse(5.9, 7.4, cu, 0.3) });
+        // no rope: her two hands go down to the child, and bear down
+        const bear = pulse(5.9, 7.5, cu, 0.3);
+        fbMomKiller.pose({ x: lerp(8.6, 2.1, come), y: 0, z: -12.15, hunch: 0.05 + 1.25 * down + 0.1 * bear, crouch: 0, revealTruth: 1, reachDown: down, shuffle: come < 1 ? 1 : 0, headTilt: 0.05 * Math.sin(cu * 30) * bear });
       } else {
         const out = smooth(7.9, 9.0, cu), tuck = smooth(10.6, 12.2, cu), again = smooth(12.6, 13.6, cu);
         fbMomPlaque.pose({
@@ -387,9 +379,9 @@ export function buildHouseEnding() {
         const x = lerp(seg[0][0], seg[1][0], seg[2]) - 1.15 * drag - march, z = lerp(seg[0][1], seg[1][1], seg[2]);
         if (set(cop2, x > OUT_X)) cop2.pose({ x, y: floorY(x), z, facing: fetch > 0.02 && fetch < 0.85 ? 1 : -1, walk: Math.max(pulse(0.6, stopAt, u, 0.3) * 0.5, pulse(36.9, 39.8, u, 0.3), pulse(39.8, 41.4, u, 0.3), walkK), flashlight: false, note: false, hold: 0.8 * (1 - smooth(36.6, 37.0, u)), armN: fetch > 0.9 && exit < 0.02 ? [0.85, 0.25] : null, t });
       }
-      setDoor(smooth(48.25, 48.62, u));        // and it shuts behind the last of them
+      setDoor(0);                              // the door of this house stands open, all the way through
     } else {
-      setDoor(1);
+      setDoor(0);
       for (const o of [man, wife, son, cop1, cop2]) o.root.visible = false;
       mother.root.visible = true;
       mother.pose({ ...M7.pose, y: 0.36 });
